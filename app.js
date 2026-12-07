@@ -64,7 +64,9 @@
         need++;
         const a = at(shiftYears(t, offsetYears)), b = at(shiftYears(t - DAY, offsetYears));
         let dlt = 0;
-        if (a && b) { dlt = a.twh - b.twh; have++; }
+        // Änderung in Prozentpunkten des damaligen Arbeitsgasvolumens, umgerechnet auf heute
+        // (in den ersten Jahren meldeten noch nicht alle Speicher an AGSI)
+        if (a && b && a.wgv && a.wgv > 0.7 * wgvNow) { dlt = (a.full - b.full) / 100 * wgvNow; have++; }
         L = Math.min(wgvNow, Math.max(0, L + dlt));
         const v = L / wgvNow * 100;
         pts.push([t, v]);
@@ -97,7 +99,7 @@
       sel.add(sorted[sorted.length - 1].name);
     }
     if (winter) sorted.forEach(s => {
-      s.tag = s === sorted[0] ? 'kältester' : s === sorted[sorted.length - 1] ? 'mildester' : s === sorted[Math.floor(sorted.length / 2)] ? 'mittlerer' : '';
+      s.tag = s === sorted[0] ? 'stärkste Entnahme' : s === sorted[sorted.length - 1] ? 'geringste Entnahme' : s === sorted[Math.floor(sorted.length / 2)] ? 'mittlere Entnahme' : '';
     });
     const colorOf = new Map();
     sorted.forEach((s, i) => colorOf.set(s.name, i === 0 ? SC_COLORS[0] : i === sorted.length - 1 ? SC_COLORS[2] : i === Math.floor(sorted.length / 2) ? SC_COLORS[1] : SC_COLORS[3 + (i % 3)]));
@@ -112,7 +114,6 @@
       const down = dPts < 0;
       heroChips.push(`<span class="chip ${down ? 'down' : 'up'}"><span class="ar">${down ? '↓' : '↑'}</span><b>${NF2.format(Math.abs(dPts))} Pkt.</b> zum Vortag</span>`);
     }
-    if (ya) heroChips.push(`<span class="chip">Vor einem Jahr <b>${pct(ya.full)}</b></span>`);
 
     const gauge = (() => {
       const r = 92, cx = 110, cy = 110, a0 = 135, sweep = 270;
@@ -154,41 +155,59 @@
       </div></section>`;
     }
 
-    // ---------- Hauptgrafik: Szenarien ----------
+    // ---------- Saisonverlauf: aktuelles Speicherjahr im Vergleich ----------
+    const gy = lm >= 3 ? ly : ly - 1;                       // Speicherjahr beginnt am 1. April
+    const G0 = Date.UTC(gy, 3, 1), G1 = Date.UTC(gy + 1, 2, 31);
+    const refYears = []; for (let k = 1; k <= 10; k++) refYears.push(k);
+    const bandLo = [], bandHi = [], meanPts = [], prevYearPts = [];
+    for (let t = G0; t <= G1; t += DAY) {
+      const vals = refYears.map(k => at(shiftYears(t, -k))).filter(Boolean).map(r => r.full);
+      if (vals.length >= 6) {
+        bandLo.push([t, Math.min(...vals)]); bandHi.push([t, Math.max(...vals)]);
+        meanPts.push([t, vals.reduce((p, c) => p + c, 0) / vals.length]);
+      }
+      const p = at(shiftYears(t, -1)); if (p) prevYearPts.push([t, p.full]);
+    }
+    const meanNow = (meanPts.find(q => q[0] === last.t) || [])[1];
+    const span = `${gy - 10}–${gy - 1}`;
+    // Rang: wie viele Jahre hatten an diesem Kalendertag weniger Gas?
+    let lower = 0, total = 0, first = null;
+    for (let k = 1; k <= 25; k++) { const r = at(shiftYears(last.t, -k)); if (!r) continue; total++; first = new Date(r.t).getUTCFullYear(); if (r.full < last.full) lower++; }
+    const rankTxt = total >= 5 ? (lower === 0 ? `Niedrigster Stand an diesem Tag seit Beginn der Daten (${first}).` : lower === total ? `Höchster Stand an diesem Tag seit ${first}.` : '') : '';
+    // Tempo gegenüber Vorjahr
+    const cmpStart = winter ? (last.t >= Date.UTC(sy, 10, 1) ? Date.UTC(sy, 10, 1) : S0) : G0;
+    const cur0 = at(cmpStart), prv0 = near(shiftYears(cmpStart, -1)), prvNow = near(shiftYears(last.t, -1));
+    let paceTxt = '';
+    if (cur0 && prv0 && prvNow && last.t - cmpStart > 6 * DAY) {
+      const chNow = last.full - cur0.full, chPrev = prvNow.full - prv0.full;
+      if (Math.abs(chPrev) > 0.5 && Math.sign(chNow) === Math.sign(chPrev)) {
+        const ratio = chNow / chPrev - 1, out = chNow < 0;
+        const bad = out ? ratio > 0 : ratio < 0;
+        paceTxt = `${out ? 'Entleerung' : 'Befüllung'} seit ${dShort(cmpStart)} <b class="${bad ? 'warnc' : ''}">${NF0.format(Math.abs(ratio * 100))} % ${ratio > 0 ? 'schneller' : 'langsamer'}</b> als im Vorjahr.`;
+      }
+    }
+    const dev = (v, lbl) => v == null ? '' : `<div class="dev"><b class="${v < 0 ? 'neg' : 'pos'}">${v < 0 ? '−' : '+'}${NF1.format(Math.abs(v))}</b><span>Pkt. ${lbl}</span></div>`;
+    html += `<section class="card"><div class="hd"><h2>Im Vergleich zu früheren Jahren</h2><span>Speicherjahr ${gy}/${String(gy + 1).slice(2)}</span></div><div class="bd">
+      <div class="devs">${dev(ya ? last.full - ya.full : null, 'zum Vorjahr')}${dev(meanNow != null ? last.full - meanNow : null, 'zum Mittel ' + span)}</div>
+      ${rankTxt || paceTxt ? `<p class="p" style="margin:2px 0 8px">${[rankTxt, paceTxt].filter(Boolean).join(' ')}</p>` : ''}
+      <div class="readout" id="ro2"></div>
+      <div id="c2"></div>
+      <div class="legend">
+        <span><i style="border-color:var(--accent)"></i>${gy}/${String(gy + 1).slice(2)}</span>
+        <span><i style="border-color:var(--ink3)"></i>Vorjahr</span>
+        <span><i class="d" style="border-color:var(--ink2)"></i>Mittel ${span}</span>
+        <span><i class="b"></i>Spanne ${span}</span>
+      </div>
+    </div></section>`;
+
+    // ---------- Szenarien ----------
     html += `<section class="card"><div class="hd"><h2>${winter ? 'Was, wenn der Winter wird wie …' : 'Was, wenn der Sommer wird wie …'}</h2><span>${seasonName}</span></div><div class="bd">
       <div class="readout" id="ro1"></div>
       <div id="c1"></div>
       <div class="legend" id="lg1"></div>
       <div class="wins" id="wins" style="margin-top:12px"></div>
       <div id="sctab"></div>
-      <p class="small">Jede gestrichelte Linie zeigt, wie sich der Füllstand ab heute entwickeln würde, wenn täglich genauso viel Gas ein- und ausgespeichert wird wie am selben Tag im jeweiligen Vergleichsjahr. ${winter ? 'Kalte Winter mit hohem Verbrauch führen zu steilen Linien.' : ''} Das ist ein Rechenbeispiel, keine Prognose: Verbrauch, Importe und Preise sind heute anders als damals.</p>
-    </div></section>`;
-
-    // ---------- Vergleich mit dem Vorjahr ----------
-    const cmpStart = winter ? (last.t >= Date.UTC(sy, 10, 1) ? Date.UTC(sy, 10, 1) : S0) : S0;
-    const cmpEnd = winter ? Date.UTC(sy + 1, 2, 31) : Date.UTC(sy, 10, 1);
-    const cur0 = at(cmpStart), prv0 = near(shiftYears(cmpStart, -1)), prvNow = near(shiftYears(last.t, -1));
-    let cmpHead = '';
-    if (cur0 && prv0 && prvNow && last.t > cmpStart) {
-      const dropNow = cur0.full - last.full, dropPrev = prv0.full - prvNow.full;
-      if (Math.abs(dropPrev) > 0.5) {
-        const ratio = dropNow / dropPrev - 1;
-        const verb = winter ? 'Entleerung' : (dropNow < 0 ? 'Befüllung' : 'Entleerung');
-        const faster = winter ? ratio > 0 : ratio < 0;
-        cmpHead = `${verb} seit ${dShort(cmpStart)} bislang <b class="${faster ? 'warnc' : ''}">${NF0.format(Math.abs(ratio * 100))} % ${ratio > 0 ? 'schneller' : 'langsamer'}</b> als im Vorjahr`;
-      }
-    }
-    html += `<section class="card"><div class="hd"><h2>Vergleich mit dem Vorjahr</h2><span>ab ${dShort(cmpStart)}</span></div><div class="bd">
-      ${cmpHead ? `<p class="p" style="margin-bottom:8px">${cmpHead}.</p>` : ''}
-      <div class="readout" id="ro2"></div>
-      <div id="c2"></div>
-      <div class="legend">
-        <span><i style="border-color:var(--ink3)"></i>Vorjahr</span>
-        <span><i style="border-color:var(--accent)"></i>${seasonName}</span>
-        <span><i class="d" style="border-color:var(--accent2)"></i>erwartet nach Vorjahr</span>
-        <span><i class="d" style="border-color:var(--cold)"></i>ab heute wie Vorjahr</span>
-      </div>
-      <p class="small">„Erwartet nach Vorjahr“: Verlauf des Vorjahres, verschoben um den Unterschied am ${dShort(cmpStart)}. „Ab heute wie Vorjahr“: heutiger Stand plus die täglichen Netto-Gasbewegungen des Vorjahres. Arbeitsgasvolumen gleich dem heutigen.</p>
+      <p class="small">Jede gestrichelte Linie zeigt, wie sich der Füllstand ab heute entwickeln würde, wenn täglich genauso viel Gas ein- und ausgespeichert wird wie am selben Tag im jeweiligen Vergleichsjahr. ${winter ? 'Steile Linien entstehen durch kalte Winter, aber auch durch Marktlage und Speicherstand im jeweiligen Jahr. ' : ''}Das ist ein Rechenbeispiel, keine Prognose: Vor 2022 lag der Verbrauch höher, und volle Speicher konnten schneller ausspeichern als heutige.</p>
     </div></section>`;
 
     // ---------- Hinweis Ausspeicherung ----------
@@ -217,16 +236,27 @@
       for (let m = 0; m < 14; m++) {
         const t = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + m, 1);
         if (t < cfg.x0 || t > cfg.x1) continue;
+        const every = (cfg.x1 - cfg.x0) > 200 * DAY ? 2 : 1;
+        const lbl = (new Date(t).getUTCMonth() - d0.getUTCMonth() + 12) % every === 0;
+        if (!lbl) { s += `<line class="gl" x1="${x(t)}" x2="${x(t)}" y1="${Tp}" y2="${H - B}" opacity=".6"/>`; continue; }
         s += `<line class="gl" x1="${x(t)}" x2="${x(t)}" y1="${Tp}" y2="${H - B}" opacity=".6"/><text x="${x(t) + 2}" y="${H - 7}">${MON[new Date(t).getUTCMonth()]}</text>`;
       }
       (cfg.marks || []).forEach(mk => {
         if (mk.t < cfg.x0 || mk.t > cfg.x1) return;
         s += `<circle cx="${x(mk.t)}" cy="${y(mk.v)}" r="3.5" fill="var(--card)" stroke="var(--ink2)" stroke-width="1.5"/><text x="${x(mk.t) + 6}" y="${y(mk.v) - 5}" style="fill:var(--ink2);font-weight:600">${esc(mk.label)}</text>`;
       });
+      if (cfg.band) {
+        const lo = cfg.band.lo.filter(q => q[0] >= cfg.x0 && q[0] <= cfg.x1), hi = cfg.band.hi.filter(q => q[0] >= cfg.x0 && q[0] <= cfg.x1);
+        if (lo.length > 1) s += `<path d="${hi.map((q, i) => (i ? 'L' : 'M') + x(q[0]).toFixed(1) + ' ' + y(q[1]).toFixed(1)).join('')}${lo.slice().reverse().map(q => 'L' + x(q[0]).toFixed(1) + ' ' + y(q[1]).toFixed(1)).join('')}Z" fill="var(--band)"/>`;
+      }
       cfg.series.forEach(se => {
         const p = se.pts.filter(q => q[0] >= cfg.x0 && q[0] <= cfg.x1);
         if (p.length < 2) return;
         s += `<path d="${p.map((q, i) => (i ? 'L' : 'M') + x(q[0]).toFixed(1) + ' ' + y(q[1]).toFixed(1)).join('')}" fill="none" stroke="${se.color}" stroke-width="${se.w || 2}" ${se.dash ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round" stroke-linecap="round" ${se.op ? `opacity="${se.op}"` : ''}/>`;
+      });
+      cfg.series.filter(se => se.main && cfg.endLabel).forEach(se => {
+        const q = se.pts[se.pts.length - 1]; if (!q) return;
+        s += `<circle cx="${x(q[0])}" cy="${y(q[1])}" r="4.5" fill="${se.color}" stroke="var(--card)" stroke-width="2"/><text x="${x(q[0]) + 7}" y="${y(q[1]) + 4}" style="font-weight:700;font-size:12px;fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:3px">${pct(q[1])}</text>`;
       });
       if (cfg.today) s += `<line x1="${x(cfg.today)}" x2="${x(cfg.today)}" y1="${Tp}" y2="${H - B}" stroke="var(--ink3)" stroke-dasharray="2 3"/><text x="${x(cfg.today)}" y="${Tp + 9}" text-anchor="middle" style="font-weight:600;fill:var(--ink2);paint-order:stroke;stroke:var(--card);stroke-width:3px">heute</text>`;
       s += `<g id="cur" style="display:none"><line y1="${Tp}" y2="${H - B}" stroke="var(--ink)" stroke-width="1" opacity=".5"/></g></svg>`;
@@ -235,7 +265,8 @@
       const valAt = (se, t) => { for (const q of se.pts) if (q[0] === t) return q[1]; return null; };
       const show = t => {
         const parts = cfg.series.filter(se => se.label).map(se => { const v = valAt(se, t); return v == null ? '' : `<span class="sw" style="background:${se.color}"></span>${esc(se.label)} <b>${pct(v)}</b>`; }).filter(Boolean);
-        ro.innerHTML = `<b>${dYear(t)}</b><br>${parts.join(' ') || '–'}`;
+        if (cfg.band) { const lo = cfg.band.lo.find(q => q[0] === t), hi = cfg.band.hi.find(q => q[0] === t); if (lo && hi) parts.push(`<span class="sw" style="background:var(--band2)"></span>Spanne <b>${NF0.format(lo[1])}–${NF0.format(hi[1])} %</b>`); }
+        ro.innerHTML = `<b>${dLong(t)}</b><br>${parts.join(' ') || '–'}`;
       };
       const reset = () => { cur.style.display = 'none'; ro.innerHTML = cfg.defaultText || ''; };
       const move = e => {
@@ -276,7 +307,7 @@
       const rowsH = chosen.slice().sort((a, b) => metric(a) - metric(b)).map(r => {
         const f = r.pts.find(q => q[0] === feb1);
         const critTxt = r.empty ? `<span class="bad">leer ${dShort(r.empty)}</span>` : r.crit ? `<span class="bad">${dShort(r.crit)}</span>` : r.risk ? `<span class="warnc">&lt;30 % ${dShort(r.risk)}</span>` : '–';
-        return `<div class="sc"><div class="n"><span class="dot" style="background:${colorOf.get(r.name)}"></span>wie ${r.name}${r.tag ? `<small>${r.tag} Winter seit ${refs[refs.length - 1].name}</small>` : ''}</div>
+        return `<div class="sc"><div class="n"><span class="dot" style="background:${colorOf.get(r.name)}"></span>wie ${r.name}${r.tag ? `<small>${r.tag} seit ${refs[refs.length - 1].name}</small>` : ''}</div>
           <div>${f ? pct(f[1]) : '–'}</div><div>${winter ? pct(r.min.v) : pct(r.end)}</div><div>${winter ? critTxt : ''}</div></div>`;
       }).join('');
       document.getElementById('sctab').innerHTML = chosen.length ? `<div class="sc h"><div>Szenario</div><div>${winter ? '1. Feb.' : '1. Nov.'}</div><div>${winter ? 'Tiefst' : 'Ende'}</div><div>${winter ? 'unter 15 %' : ''}</div></div>${rowsH}` : '<p class="small">Oben ein oder mehrere Vergleichsjahre antippen.</p>';
@@ -289,28 +320,15 @@
     });
     renderMain();
 
-    // ---------- Vorjahresvergleich ----------
-    const prevPts = [], expPts = [];
-    const off = cur0 && prv0 ? cur0.full - prv0.full : 0;
-    for (let t = cmpStart; t <= cmpEnd; t += DAY) {
-      const p = at(shiftYears(t, -1));
-      if (p) { prevPts.push([t, p.full]); if (cur0 && prv0) expPts.push([t, Math.max(0, p.full + off)]); }
-    }
-    const likePrev = scenario(-1, last.t, cmpEnd, last.twh);
-    const endTxt = (() => {
-      if (!likePrev.ok) return '';
-      const m = likePrev.min;
-      return `<span style="color:var(--ink3)">Ab heute wie Vorjahr: Tiefststand <b style="color:var(--ink)">${pct(m.v)}</b> am ${dLong(m.t)}${likePrev.crit ? `, unter 15 % ab ${dLong(likePrev.crit)}` : ''}.</span>`;
-    })();
+    // ---------- Saisonverlauf zeichnen ----------
     chart(document.getElementById('c2'), document.getElementById('ro2'), {
-      x0: cmpStart, x1: cmpEnd, today: last.t,
-      defaultText: endTxt,
-      marks: likePrev.ok ? [{ t: likePrev.min.t, v: likePrev.min.v, label: pct(likePrev.min.v) }] : [],
+      x0: G0, x1: G1, today: last.t, band: { lo: bandLo, hi: bandHi, label: 'Spanne' },
+      defaultText: '<span style="color:var(--ink3)">Zum Ablesen auf die Grafik tippen.</span>',
+      endLabel: true,
       series: [
-        { label: 'Vorjahr', color: 'var(--ink3)', w: 2.2, pts: prevPts },
-        { label: 'erwartet', color: 'var(--accent2)', w: 2, dash: true, pts: expPts },
-        ...(likePrev.ok ? [{ label: 'wie Vorjahr', color: 'var(--cold)', w: 2.2, dash: true, pts: likePrev.pts }] : []),
-        { label: 'aktuell', color: 'var(--accent)', w: 3, pts: rows.filter(r => r.t >= cmpStart && r.t <= last.t).map(r => [r.t, r.full]) }
+        { label: 'Mittel', color: 'var(--ink2)', w: 1.5, dash: true, pts: meanPts, op: .8 },
+        { label: 'Vorjahr', color: 'var(--ink3)', w: 2, pts: prevYearPts },
+        { label: String(gy) + '/' + String(gy + 1).slice(2), color: 'var(--accent)', w: 3, pts: rows.filter(r => r.t >= G0).map(r => [r.t, r.full]), main: true }
       ]
     });
   }

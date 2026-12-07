@@ -3,7 +3,7 @@
   --accent:#2463eb; --accent2:#5aa2ff; --soft:#eef3fd;
   --s1:#e0a800; --s2:#f07a00; --s3:#df2f2f;
   --cold:#d9442f; --mid:#9a6bd6; --mild:#2f9e6b;
-  --zone:rgba(240,122,0,.07);
+  --zone:rgba(240,122,0,.07); --band:rgba(36,99,235,.09); --band2:rgba(36,99,235,.35);
   --shadow:0 1px 2px rgba(15,29,51,.05),0 6px 20px rgba(15,29,51,.05);
 }
 @media (prefers-color-scheme:dark){
@@ -11,7 +11,7 @@
     --bg:#0b1220; --card:#131c2e; --ink:#eef2f8; --ink2:#b4bfd0; --ink3:#7d889c; --line:#223049;
     --accent:#5b9dff; --accent2:#8cc0ff; --soft:#16233b;
     --cold:#ff7a66; --mid:#b994ff; --mild:#52c88f;
-    --zone:rgba(240,122,0,.09);
+    --zone:rgba(240,122,0,.09); --band:rgba(91,157,255,.13); --band2:rgba(91,157,255,.45);
     --shadow:none;
   }
 }
@@ -88,3 +88,9 @@ svg.chart{width:100%;height:auto;display:block;touch-action:pan-y;-webkit-user-s
 .foot{font-size:12px;color:var(--ink3);line-height:1.55;text-align:center;padding:18px 6px 0}
 .foot a{color:var(--ink2)}
 .err{padding:18px;font-size:15px;line-height:1.5;color:var(--ink2)}
+
+.devs{display:flex;gap:22px;margin:2px 0 8px}
+.dev b{display:block;font-size:30px;font-weight:600;letter-spacing:-.5px;line-height:1.1}
+.dev b.neg{color:var(--s2)} .dev b.pos{color:var(--mild)}
+.dev span{font-size:12.5px;color:var(--ink3)}
+.legend i.b{height:10px;border:0;background:var(--band2);opacity:.6;vertical-align:-1px}
