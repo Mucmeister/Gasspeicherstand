@@ -10,7 +10,7 @@ on:
     paths: ['tools/update.py', '.github/workflows/update.yml']
 permissions:
   contents: write
-concurrency: update
+concurrency: update  # nur ein Lauf gleichzeitig
 jobs:
   update:
     runs-on: ubuntu-latest
