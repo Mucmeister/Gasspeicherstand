@@ -1,0 +1,90 @@
+:root{
+  --bg:#f4f2ed; --card:#ffffff; --ink:#0f1d33; --ink2:#46536a; --ink3:#8a93a3; --line:#e8e4dc;
+  --accent:#2463eb; --accent2:#5aa2ff; --soft:#eef3fd;
+  --s1:#e0a800; --s2:#f07a00; --s3:#df2f2f;
+  --cold:#d9442f; --mid:#9a6bd6; --mild:#2f9e6b;
+  --zone:rgba(240,122,0,.07);
+  --shadow:0 1px 2px rgba(15,29,51,.05),0 6px 20px rgba(15,29,51,.05);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0b1220; --card:#131c2e; --ink:#eef2f8; --ink2:#b4bfd0; --ink3:#7d889c; --line:#223049;
+    --accent:#5b9dff; --accent2:#8cc0ff; --soft:#16233b;
+    --cold:#ff7a66; --mid:#b994ff; --mild:#52c88f;
+    --zone:rgba(240,122,0,.09);
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);min-height:100vh;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.wrap{max-width:540px;margin:0 auto;padding:14px 16px 44px}
+
+/* Kopf mit Ring */
+.hero{text-align:center;padding:14px 0 6px}
+.hero h1{font-size:15px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--ink3)}
+.gauge{position:relative;width:250px;max-width:72vw;margin:10px auto 0}
+.gauge svg{width:100%;height:auto;display:block}
+.gauge .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:6px}
+.gauge .v{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;font-size:64px;font-weight:600;letter-spacing:-2px;line-height:1}
+.gauge .v small{font-size:30px;font-weight:500;letter-spacing:0;margin-left:2px;color:var(--ink2)}
+.gauge .t{font-size:14px;color:var(--ink2);margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--card);box-shadow:var(--shadow);border:1px solid var(--line);
+  border-radius:999px;padding:6px 12px;font-size:13.5px;color:var(--ink2)}
+.chip b{color:var(--ink);font-weight:600}
+.chip .ar{font-size:15px;line-height:1}
+.chip.down .ar{color:var(--s2)} .chip.up .ar{color:var(--mild)}
+.stand{font-size:12px;color:var(--ink3);margin-top:10px}
+
+/* Karten */
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);margin-top:14px;overflow:hidden}
+.card .hd{padding:15px 18px 0;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.card h2{font-size:17px;font-weight:650;letter-spacing:-.1px}
+.card .hd span{font-size:12.5px;color:var(--ink3)}
+.card .bd{padding:10px 18px 16px}
+.p{font-size:14.5px;line-height:1.5;color:var(--ink2)}
+.p + .p{margin-top:8px}
+.small{font-size:12px;color:var(--ink3);line-height:1.45;margin-top:10px}
+.small a,.p a{color:var(--accent);text-decoration:none}
+
+/* Warnstufen */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 12px}
+.step{border-radius:12px;padding:9px 6px 8px;text-align:center;font-size:12.5px;font-weight:600;color:var(--ink3);background:var(--soft);border:1.5px solid transparent;line-height:1.2}
+.step i{display:block;font-style:normal;font-size:11px;font-weight:500;margin-bottom:3px;opacity:.8}
+.step.on.s1{background:color-mix(in srgb,var(--s1) 16%,var(--card));border-color:var(--s1);color:var(--ink)}
+.step.on.s2{background:color-mix(in srgb,var(--s2) 16%,var(--card));border-color:var(--s2);color:var(--ink)}
+.step.on.s3{background:color-mix(in srgb,var(--s3) 16%,var(--card));border-color:var(--s3);color:var(--ink)}
+
+/* Diagramm */
+.readout{font-size:13px;color:var(--ink2);min-height:38px;line-height:1.45;margin-bottom:2px}
+.readout b{color:var(--ink)}
+.readout .sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 8px;vertical-align:0}
+.readout .sw:first-of-type{margin-left:0}
+svg.chart{width:100%;height:auto;display:block;touch-action:pan-y;-webkit-user-select:none;user-select:none;overflow:visible}
+.chart text{font-size:10.5px;fill:var(--ink3)}
+.chart .gl{stroke:var(--line);stroke-width:1}
+.chart .zl{font-size:10px;fill:var(--s2);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:5px 14px;font-size:12.5px;color:var(--ink2);margin-top:10px}
+.legend i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:3px;margin-right:6px;border-radius:2px}
+.legend i.d{border-top-style:dashed;border-top-width:2.5px}
+.legend i.z{height:10px;border:0;background:var(--zone);outline:1px dashed color-mix(in srgb,var(--s2) 50%,transparent);vertical-align:-1px}
+
+/* Szenarien */
+.wins{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}
+.win{border:1px solid var(--line);background:transparent;color:var(--ink2);font:inherit;font-size:13px;font-weight:600;border-radius:999px;padding:5px 11px;cursor:pointer}
+.win.on{color:#fff;border-color:transparent}
+.sc{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px 82px;gap:6px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.sc.h{border-top:0;font-size:11px;font-weight:600;color:var(--ink3);text-transform:uppercase;letter-spacing:.3px;padding-top:0}
+.sc > div:not(:first-child){text-align:right}
+.sc .n{font-weight:600}
+.sc .n small{display:block;font-weight:400;font-size:12px;color:var(--ink3)}
+.sc .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:0}
+.bad{color:var(--s3);font-weight:600}
+.warnc{color:var(--s2);font-weight:600}
+
+.foot{font-size:12px;color:var(--ink3);line-height:1.55;text-align:center;padding:18px 6px 0}
+.foot a{color:var(--ink2)}
+.err{padding:18px;font-size:15px;line-height:1.5;color:var(--ink2)}

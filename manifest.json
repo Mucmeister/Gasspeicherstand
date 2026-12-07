@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Gasspeicher Deutschland",
+  "short_name": "Gasspeicher",
+  "description": "Füllstand der deutschen Gasspeicher mit Warnstufe und Winter-Szenarien",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f2ed",
+  "theme_color": "#f4f2ed",
+  "lang": "de",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}
+  ]
+}
