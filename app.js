@@ -33,7 +33,7 @@
   }
 
   // Neue Version erkennen: index.html wird vom Browser bis zu 10 Minuten zwischengespeichert
-  const APP_VERSION = '7';
+  const APP_VERSION = '8';
   fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(v => {
     v = (v || '').trim();
     if (v && v !== APP_VERSION && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v);
@@ -389,6 +389,52 @@
         { label: 'Vorjahr', color: 'var(--ink3)', w: 2, pts: prevYearPts },
         { label: String(gy) + '/' + String(gy + 1).slice(2), color: 'var(--accent)', w: 3, pts: rows.filter(r => r.t >= G0).map(r => [r.t, r.full]), main: true }
       ]
+    });
+  }
+
+
+  // ---------- Aktualisieren in der Home-Bildschirm-App ----------
+  // Als App gestartet gibt es kein „Herunterziehen zum Aktualisieren“ von iOS – daher selbst gebaut.
+  const standalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  const loadedAt = Date.now();
+  // Beim Zurückkehren in die App nach mehr als 5 Minuten automatisch neu laden
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - loadedAt > 5 * 60 * 1000) location.reload();
+  });
+  if (standalone || /[?&]ptr\b/.test(location.search)) {
+    const ind = document.createElement('div');
+    ind.className = 'ptr';
+    ind.innerHTML = '<span class="ptr-i">↓</span><span class="ptr-t">Zum Aktualisieren ziehen</span>';
+    document.body.appendChild(ind);
+    const TH = 70;
+    let y0 = null, dy = 0, busy = false;
+    const set = d => {
+      const h = Math.min(d, 110);
+      ind.style.transform = `translate(-50%, ${h - 50}px)`;
+      ind.style.opacity = Math.min(1, d / TH);
+      const ready = d >= TH;
+      ind.classList.toggle('ready', ready);
+      ind.querySelector('.ptr-t').textContent = ready ? 'Loslassen zum Aktualisieren' : 'Zum Aktualisieren ziehen';
+    };
+    window.addEventListener('touchstart', e => {
+      if (busy || window.scrollY > 0 || e.touches.length !== 1) { y0 = null; return; }
+      y0 = e.touches[0].clientY; dy = 0;
+    }, { passive: true });
+    window.addEventListener('touchmove', e => {
+      if (y0 === null) return;
+      dy = (e.touches[0].clientY - y0) * 0.6;
+      if (dy > 0 && window.scrollY <= 0) set(dy); else { dy = 0; set(0); }
+    }, { passive: true });
+    window.addEventListener('touchend', () => {
+      if (y0 === null) return;
+      y0 = null;
+      if (dy >= TH) {
+        busy = true;
+        ind.classList.add('busy'); ind.querySelector('.ptr-i').textContent = '↻';
+        ind.querySelector('.ptr-t').textContent = 'Wird aktualisiert …';
+        ind.style.transform = 'translate(-50%, 30px)';
+        setTimeout(() => location.reload(), 250);
+      } else { ind.style.transition = 'transform .2s, opacity .2s'; set(0); setTimeout(() => { ind.style.transition = ''; }, 220); }
     });
   }
 
