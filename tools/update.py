@@ -62,9 +62,22 @@ def main():
         print("GIE_API_KEY fehlt – bitte als Repository-Secret anlegen.", file=sys.stderr)
         sys.exit(1)
     today = dt.datetime.utcnow().date().isoformat()
+    # Startdatum ermitteln: manche Zeiträume vor Datenbeginn liefern eine leere Antwort
+    start = None
+    for cand in (HIST_START, "2011-01-01", "2012-01-01", "2015-01-01"):
+        probe = get({"country": "DE", "from": cand, "to": today, "page": 1, "size": 1})
+        if probe.get("data"):
+            start = cand
+            break
+        print(f"  leer ab {cand}: {json.dumps(probe, ensure_ascii=False)[:400]}", flush=True)
+    if start is None:
+        probe = get({"country": "DE", "size": 1})
+        print("  ohne Zeitraum:", json.dumps(probe, ensure_ascii=False)[:600], flush=True)
+        raise RuntimeError("AGSI liefert keine Daten – Schlüssel prüfen")
+    print("Startdatum:", start, flush=True)
     rows, page = [], 1
     while True:
-        d = get({"country": "DE", "from": HIST_START, "to": today, "page": page, "size": 300})
+        d = get({"country": "DE", "from": start, "to": today, "page": page, "size": 300})
         data = d.get("data") or []
         rows.extend(data)
         if page == 1:
