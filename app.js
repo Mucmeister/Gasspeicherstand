@@ -32,6 +32,13 @@
     return r.json();
   }
 
+  // Neue Version erkennen: index.html wird vom Browser bis zu 10 Minuten zwischengespeichert
+  const APP_VERSION = '4';
+  fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(v => {
+    v = (v || '').trim();
+    if (v && v !== APP_VERSION && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v);
+  }).catch(() => {});
+
   async function main() {
     let de, st;
     try {
