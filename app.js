@@ -33,7 +33,7 @@
   }
 
   // Neue Version erkennen: index.html wird vom Browser bis zu 10 Minuten zwischengespeichert
-  const APP_VERSION = '8';
+  const APP_VERSION = '9';
   fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(v => {
     v = (v || '').trim();
     if (v && v !== APP_VERSION && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v);
@@ -159,13 +159,39 @@
     const legend = BANDS.slice().reverse().map(bd => `<span class="${bd === bandNow ? 'cur' : ''}"><i style="background:${bd.c}"></i><b>${bd.lo === 0 ? 'unter ' + bd.hi : bd.hi === 100 ? 'über ' + bd.lo : bd.lo + '–' + bd.hi} %</b>${bd.t}</span>`).join('') +
       (avgDay != null ? `<span class="avg"><i></i><b>${pct(avgDay)}</b> Ø an diesem Tag ${avgSpan}</span>` : '');
 
+    // ---------- Nächste Aktualisierung abschätzen ----------
+    // GIE veröffentlicht täglich gegen 19:30 Uhr (dt. Zeit) den Vortag; die Action läuft um 17:50, 18:50, 22:25 und 05:10 UTC.
+    const RUNS_UTC = [[5, 10], [17, 50], [18, 50], [22, 25]];
+    const berlin = t => {
+      const p = {}; new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        .formatToParts(new Date(t)).forEach(x => { p[x.type] = x.value; });
+      return { day: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute, h: +p.hour, m: +p.minute };
+    };
+    function nextUpdate() {
+      const now = Date.now();
+      const pubDay = iso(last.t + 2 * DAY);           // Tag, an dem der nächste Gastag veröffentlicht wird
+      const runs = [];
+      const base = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate()) - DAY;
+      for (let d = 0; d < 6; d++) RUNS_UTC.forEach(([h, m]) => runs.push(base + d * DAY + (h * 60 + m) * 60000));
+      runs.sort((a, b) => a - b);
+      let t = runs.find(r => { const b = berlin(r); return b.day > pubDay || (b.day === pubDay && b.min >= 19 * 60 + 30); });
+      if (!t || t < now) t = runs.find(r => r > now);  // überfällig: nächster Lauf
+      if (!t) return '';
+      const b = berlin(t + 10 * 60000);                 // Laufzeit und übliche Verzögerung einrechnen
+      let mm = Math.ceil(b.m / 15) * 15, hh = b.h; if (mm === 60) { mm = 0; hh = (hh + 1) % 24; }
+      const today = berlin(now).day, tomorrow = berlin(now + DAY).day;
+      const when = b.day === today ? 'heute' : b.day === tomorrow ? 'morgen' : dLong(T(b.day));
+      return `${when} ca. ${hh}:${String(mm).padStart(2, '0')} Uhr`;
+    }
+    const nextTxt = nextUpdate();
+
     let html = `<header class="hero">
       <h1>Gasspeicher Deutschland</h1>
       <div class="gauge">${gauge}<div class="c"><div class="v">${NF1.format(last.full)}<small>%</small></div>
         <div class="t">${NF0.format(last.twh)} von ${NF0.format(wgvNow)} TWh</div>
         <div class="zn" style="color:${bandNow.c}">${bandNow.t}</div></div></div>
       <div class="chips">${heroChips.join('')}</div>
-      <div class="stand">Stand: Gastag ${dYear(last.t)}${last.st === 'E' ? ' (vorläufig)' : ''}${net != null ? `<br>${net < 0 ? 'Ausspeicherung' : 'Einspeicherung'} ${NF0.format(Math.abs(net))} GWh pro Tag` : ''}</div>
+      <div class="stand">Stand: Gastag ${dYear(last.t)}${last.st === 'E' ? ' (vorläufig)' : ''}${net != null ? `<br>${net < 0 ? 'Ausspeicherung' : 'Einspeicherung'} ${NF0.format(Math.abs(net))} GWh pro Tag` : ''}${nextTxt ? `<br>Nächste Werte: ${nextTxt}` : ''}</div>
       <div class="glegend">${legend}</div>
     </header>`;
 
