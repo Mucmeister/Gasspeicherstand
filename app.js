@@ -105,54 +105,87 @@
     sorted.forEach((s, i) => colorOf.set(s.name, i === 0 ? SC_COLORS[0] : i === sorted.length - 1 ? SC_COLORS[2] : i === Math.floor(sorted.length / 2) ? SC_COLORS[1] : SC_COLORS[3 + (i % 3)]));
 
     // ---------- Kopf ----------
-    const zoneCol = v => v < ZONE_CRIT ? 'var(--s3)' : v < ZONE_RISK ? 'var(--s2)' : 'var(--accent)';
+    const BANDS = [
+      { lo: 0, hi: 15, c: 'var(--s3)', t: 'kritisch' },
+      { lo: 15, hi: 30, c: 'var(--s2)', t: 'erhöhtes Risiko' },
+      { lo: 30, hi: 50, c: 'var(--s1)', t: 'Ausspeicherleistung sinkt' },
+      { lo: 50, hi: 100, c: 'var(--accent)', t: 'normaler Bereich' }
+    ];
     const dPts = prev ? last.full - prev.full : null;
     const net = (last.inj != null && last.wdr != null) ? last.inj - last.wdr : null;
     const ya = near(shiftYears(last.t, -1));
+    const avgVals = []; for (let k = 1; k <= 10; k++) { const r = at(shiftYears(last.t, -k)); if (r) avgVals.push(r.full); }
+    const avgDay = avgVals.length >= 6 ? avgVals.reduce((p, c) => p + c, 0) / avgVals.length : null;
+    const avgSpan = `${ly - 10}–${ly - 1}`;
     const heroChips = [];
     if (dPts != null) {
       const down = dPts < 0;
-      heroChips.push(`<span class="chip ${down ? 'down' : 'up'}"><span class="ar">${down ? '↓' : '↑'}</span><b>${NF2.format(Math.abs(dPts))} Pkt.</b> zum Vortag</span>`);
+      heroChips.push(`<span class="chip ${down ? 'down' : 'up'}"><span class="ar">${down ? '↓' : '↑'}</span><b>${NF2.format(Math.abs(dPts))} Prozentpunkte</b> zum Vortag</span>`);
     }
 
     const gauge = (() => {
-      const r = 92, cx = 110, cy = 110, a0 = 135, sweep = 270;
-      const pt = a => [cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)];
-      const arc = (from, to) => { const [x0, y0] = pt(from), [x1, y1] = pt(to); return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
-      const v = Math.max(0.5, Math.min(100, last.full));
-      const tick = p => { const a = a0 + sweep * p / 100; const [x0, y0] = [cx + (r - 15) * Math.cos(a * Math.PI / 180), cy + (r - 15) * Math.sin(a * Math.PI / 180)]; const [x1, y1] = [cx + (r + 15) * Math.cos(a * Math.PI / 180), cy + (r + 15) * Math.sin(a * Math.PI / 180)]; return `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="var(--ink3)" stroke-width="1.5" opacity=".55"/>`; };
-      return `<svg viewBox="0 0 220 200" aria-hidden="true">
-        <path d="${arc(a0, a0 + sweep)}" fill="none" stroke="var(--line)" stroke-width="16" stroke-linecap="round"/>
-        <path d="${arc(a0, a0 + sweep * ZONE_RISK / 100)}" fill="none" stroke="var(--s2)" stroke-opacity=".18" stroke-width="16" stroke-linecap="round"/>
-        <path d="${arc(a0, a0 + sweep * ZONE_CRIT / 100)}" fill="none" stroke="var(--s3)" stroke-opacity=".22" stroke-width="16" stroke-linecap="round"/>
-        <path d="${arc(a0, a0 + sweep * v / 100)}" fill="none" stroke="${zoneCol(last.full)}" stroke-width="16" stroke-linecap="round"/>
-        
-      </svg>`;
+      const r = 92, cx = 120, cy = 112, a0 = 135, sweep = 270, sw = 16;
+      const ang = p => a0 + sweep * p / 100;
+      const P = (a, rr) => [cx + rr * Math.cos(a * Math.PI / 180), cy + rr * Math.sin(a * Math.PI / 180)];
+      const arc = (p0, p1) => { const a = ang(p0), b = ang(p1); const [x0, y0] = P(a, r), [x1, y1] = P(b, r); return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+      const v = Math.max(0.3, Math.min(100, last.full));
+      const gap = 0.35; // kleine Fuge zwischen den Bereichen (in %)
+      let g = '';
+      BANDS.forEach((bd, i) => {
+        const p0 = bd.lo + (i ? gap : 0), p1 = bd.hi - (i < BANDS.length - 1 ? gap : 0);
+        g += `<path d="${arc(p0, p1)}" fill="none" stroke="${bd.c}" stroke-opacity=".16" stroke-width="${sw}"/>`;
+        if (v > p0) g += `<path d="${arc(p0, Math.min(v, p1))}" fill="none" stroke="${bd.c}" stroke-width="${sw}"/>`;
+      });
+      // Schwellen beschriften
+      [15, 30, 50].forEach(p => { const [x, y] = P(ang(p), r + sw / 2 + 9); g += `<text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="gt">${p}</text>`; });
+      // Ende des Füllstands markieren
+      { const [x, y] = P(ang(v), r); g += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="var(--card)" stroke="var(--ink)" stroke-width="2.5"/>`; }
+      // langjähriger Durchschnitt an diesem Tag
+      if (avgDay != null) {
+        const [x0, y0] = P(ang(avgDay), r - sw / 2 - 5), [x1, y1] = P(ang(avgDay), r + sw / 2 + 5);
+        g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="var(--card)" stroke-width="7" stroke-linecap="round"/>`;
+        g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="var(--avg)" stroke-width="4" stroke-linecap="round"/>`;
+      }
+      return `<svg viewBox="0 0 240 196" aria-hidden="true">${g}</svg>`;
     })();
+    const bandNow = BANDS.find(bd => last.full < bd.hi) || BANDS[BANDS.length - 1];
+    const legend = BANDS.slice().reverse().map(bd => `<span class="${bd === bandNow ? 'cur' : ''}"><i style="background:${bd.c}"></i><b>${bd.lo === 0 ? 'unter ' + bd.hi : bd.hi === 100 ? 'über ' + bd.lo : bd.lo + '–' + bd.hi} %</b>${bd.t}</span>`).join('') +
+      (avgDay != null ? `<span class="avg"><i></i><b>${pct(avgDay)}</b> Ø an diesem Tag ${avgSpan}</span>` : '');
 
     let html = `<header class="hero">
       <h1>Gasspeicher Deutschland</h1>
       <div class="gauge">${gauge}<div class="c"><div class="v">${NF1.format(last.full)}<small>%</small></div>
-        <div class="t">${NF0.format(last.twh)} von ${NF0.format(wgvNow)} TWh</div></div></div>
+        <div class="t">${NF0.format(last.twh)} von ${NF0.format(wgvNow)} TWh</div>
+        <div class="zn" style="color:${bandNow.c}">${bandNow.t}</div></div></div>
       <div class="chips">${heroChips.join('')}</div>
-      <div class="stand">Stand: Gastag ${dYear(last.t)}${last.st === 'E' ? ' (vorläufig)' : ''}${net != null ? ` · ${net < 0 ? 'Ausspeicherung' : 'Einspeicherung'} ${NF0.format(Math.abs(net))} GWh/Tag` : ''}</div>
+      <div class="stand">Stand: Gastag ${dYear(last.t)}${last.st === 'E' ? ' (vorläufig)' : ''}${net != null ? `<br>${net < 0 ? 'Ausspeicherung' : 'Einspeicherung'} ${NF0.format(Math.abs(net))} GWh pro Tag` : ''}</div>
+      <div class="glegend">${legend}</div>
     </header>`;
 
     // ---------- Warnstufe ----------
     if (st && st.stufe != null) {
       const names = ['Frühwarnstufe', 'Alarmstufe', 'Notfallstufe'];
       const meaning = [
-        'Keine Warnstufe ausgerufen.',
-        'Es gibt ernstzunehmende Hinweise auf eine mögliche Verschlechterung der Versorgung. Ein Krisenteam beobachtet die Lage, der Staat greift nicht in den Markt ein.',
-        'Die Versorgung ist gestört oder die Nachfrage außergewöhnlich hoch. Der Markt soll die Lage noch selbst bewältigen, der Staat kann aber z. B. zusätzliche Gasbeschaffung anordnen.',
-        'Die Marktmittel reichen nicht mehr aus. Die Bundesnetzagentur verteilt Gas als Bundeslastverteiler; geschützte Kunden wie Haushalte werden bevorzugt versorgt.'
+        'Es liegen ernstzunehmende Hinweise vor, dass sich die Versorgungslage erheblich verschlechtern könnte. Ein Krisenteam aus Behörden und Energieversorgern beobachtet die Lage. Der Staat greift nicht in den Markt ein; Verträge und Lieferungen laufen normal weiter.',
+        'Die Versorgung ist gestört oder die Nachfrage außergewöhnlich hoch. Der Markt soll die Lage noch selbst bewältigen. Der Staat kann aber zum Beispiel zusätzliche Gasbeschaffung und Einspeicherung anordnen; unter bestimmten Bedingungen dürfen Versorger Preissteigerungen schneller weitergeben.',
+        'Die Marktmittel reichen nicht mehr aus. Die Bundesnetzagentur wird zum Bundeslastverteiler und entscheidet, wer wie viel Gas bekommt. Geschützte Kunden – vor allem Haushalte, Krankenhäuser und soziale Einrichtungen – werden bevorzugt versorgt, Industriebetriebe zuerst gedrosselt.'
       ];
       const s = +st.stufe;
-      html += `<section class="card"><div class="hd"><h2>Notfallplan Gas</h2>${st.seit ? `<span>seit ${dYear(T(st.seit))}</span>` : ''}</div><div class="bd">
-        <div class="steps">${names.map((n, i) => `<div class="step s${i + 1}${s === i + 1 ? ' on' : ''}"><i>Stufe ${i + 1}</i>${n}</div>`).join('')}</div>
-        <p class="p">${s ? `Aktuell gilt die <b>${names[s - 1]}</b>. ` : ''}${meaning[s] || ''}</p>
-        ${st.quelle ? `<p class="small">Quelle: <a href="${esc(st.quelle)}" rel="noopener">Bundesnetzagentur</a></p>` : ''}
+      html += `<section class="card"><div class="hd"><h2>Notfallplan Gas</h2>${st.seit && s ? `<span>Stufe ${s} seit ${dYear(T(st.seit))}</span>` : ''}</div><div class="bd">
+        <div class="steps" id="steps">${names.map((n, i) => `<button class="step s${i + 1}${s === i + 1 ? ' cur sel' : ''}" data-i="${i}"><i>${s === i + 1 ? 'gilt aktuell' : 'Stufe ' + (i + 1)}</i>${n}</button>`).join('')}</div>
+        <p class="p" id="stepTxt"></p>
+        <p class="small">Zum Lesen der Erläuterung eine Stufe antippen. Quelle: ${st.quelle ? `<a href="${esc(st.quelle)}" rel="noopener">Bundesnetzagentur</a>` : 'Bundesnetzagentur'}</p>
       </div></section>`;
+      setTimeout(() => {
+        const box = document.getElementById('steps'), txt = document.getElementById('stepTxt');
+        if (!box) return;
+        const showStep = i => {
+          box.querySelectorAll('.step').forEach(b => b.classList.toggle('sel', +b.dataset.i === i));
+          txt.innerHTML = `<b>${names[i]}${s === i + 1 ? ' – gilt aktuell' : ''}.</b> ${meaning[i]}`;
+        };
+        box.addEventListener('click', e => { const b = e.target.closest('.step'); if (b) showStep(+b.dataset.i); });
+        showStep(s ? s - 1 : 0);
+      });
     }
 
     // ---------- Saisonverlauf: aktuelles Speicherjahr im Vergleich ----------
@@ -213,7 +246,7 @@
     // ---------- Hinweis Ausspeicherung ----------
     html += `<section class="card"><div class="hd"><h2>Warum 20 % nicht „noch 20 % Reserve“ heißt</h2></div><div class="bd">
       <p class="p">Je leerer ein Speicher ist, desto geringer ist der Druck darin – und desto langsamer lässt sich Gas entnehmen. Bei niedrigen Füllständen kann die Ausspeicherleistung an kalten Tagen nicht mehr reichen, obwohl noch Gas im Speicher ist.</p>
-      <p class="p">Die farbigen Bereiche dienen deshalb zur Orientierung: <b style="color:var(--s2)">unter 30 %</b> erhöhtes Risiko, <b style="color:var(--s3)">unter 15 %</b> kritischer Bereich. Das sind keine technischen Grenzwerte – sie unterscheiden sich je nach Speicher.</p>
+      <p class="p">Der Druck nimmt schon unter etwa <b style="color:var(--s1)">50 %</b> spürbar ab. Die farbigen Bereiche dienen zur Orientierung: <b style="color:var(--s2)">unter 30 %</b> erhöhtes Risiko, <b style="color:var(--s3)">unter 15 %</b> kritischer Bereich. Das sind keine technischen Grenzwerte – sie unterscheiden sich je nach Speicher.</p>
       ${st && st.vorgaben ? `<p class="small">Gesetzliche Vorgaben (bis ${dYear(T(st.vorgaben_bis))}): ${st.vorgaben.map(v => esc(v.text)).join(' · ')}</p>` : ''}
     </div></section>`;
 
@@ -226,6 +259,7 @@
       const x = t => L + (t - cfg.x0) / (cfg.x1 - cfg.x0) * (W - L - R);
       const y = v => Tp + (1 - v / 100) * (H - Tp - B);
       let s = `<svg class="chart" viewBox="0 0 ${W} ${H}">`;
+      s += `<rect x="${L}" y="${y(50)}" width="${W - L - R}" height="${y(ZONE_RISK) - y(50)}" fill="var(--s1)" opacity=".07"/>`;
       s += `<rect x="${L}" y="${y(ZONE_RISK)}" width="${W - L - R}" height="${y(ZONE_CRIT) - y(ZONE_RISK)}" fill="var(--s2)" opacity=".10"/>`;
       s += `<rect x="${L}" y="${y(ZONE_CRIT)}" width="${W - L - R}" height="${y(0) - y(ZONE_CRIT)}" fill="var(--s3)" opacity=".12"/>`;
       for (let v = 0; v <= 100; v += 20) s += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 5}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`;
