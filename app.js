@@ -17,7 +17,7 @@
   const dLong = t => { const d = new Date(t); return d.getUTCDate() + '. ' + MONL[d.getUTCMonth()]; };
   const dShort = t => { const d = new Date(t); return d.getUTCDate() + '. ' + MON[d.getUTCMonth()]; };
   const dYear = t => dLong(t) + ' ' + new Date(t).getUTCFullYear();
-  const pct = v => NF1.format(v) + ' %';
+  const pct = v => NF1.format(v) + '\u00a0%';
   // Datum um n Jahre verschieben (29. Feb. → 28. Feb.)
   function shiftYears(t, n) {
     const d = new Date(t), y = d.getUTCFullYear() + n, m = d.getUTCMonth();
@@ -33,7 +33,7 @@
   }
 
   // Neue Version erkennen: index.html wird vom Browser bis zu 10 Minuten zwischengespeichert
-  const APP_VERSION = '4';
+  const APP_VERSION = '5';
   fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(v => {
     v = (v || '').trim();
     if (v && v !== APP_VERSION && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v);
@@ -223,12 +223,16 @@
       if (Math.abs(chPrev) > 0.5 && Math.sign(chNow) === Math.sign(chPrev)) {
         const ratio = chNow / chPrev - 1, out = chNow < 0;
         const bad = out ? ratio > 0 : ratio < 0;
-        paceTxt = `${out ? 'Entleerung' : 'Befüllung'} seit ${dShort(cmpStart)} <b class="${bad ? 'warnc' : ''}">${NF0.format(Math.abs(ratio * 100))} % ${ratio > 0 ? 'schneller' : 'langsamer'}</b> als im Vorjahr.`;
+        paceTxt = `${out ? 'Entleerung' : 'Befüllung'} seit ${dShort(cmpStart)} <b class="${bad ? 'warnc' : ''}">${NF0.format(Math.abs(ratio * 100))}&nbsp;% ${ratio > 0 ? 'schneller' : 'langsamer'}</b> als im Vorjahr.`;
       }
     }
-    const dev = (v, lbl) => v == null ? '' : `<div class="dev"><b class="${v < 0 ? 'neg' : 'pos'}">${v < 0 ? '−' : '+'}${NF1.format(Math.abs(v))}</b><span>Pkt. ${lbl}</span></div>`;
+    const tile = (lbl, ref) => {
+      if (ref == null) return '';
+      const d = last.full - ref;
+      return `<div class="tile"><span class="l">${lbl}</span><b>${pct(ref)}</b><span class="d ${d < 0 ? 'neg' : 'pos'}">heute ${NF1.format(Math.abs(d))} Prozent&shy;punkte ${d < 0 ? 'weniger' : 'mehr'}</span></div>`;
+    };
     html += `<section class="card"><div class="hd"><h2>Im Vergleich zu früheren Jahren</h2><span>Speicherjahr ${gy}/${String(gy + 1).slice(2)}</span></div><div class="bd">
-      <div class="devs">${dev(ya ? last.full - ya.full : null, 'zum Vorjahr')}${dev(meanNow != null ? last.full - meanNow : null, 'zum Mittel ' + span)}</div>
+      <div class="tiles">${tile('Vor einem Jahr', ya ? ya.full : null)}${tile('Durchschnitt ' + (gy - 10) + '–' + String(gy - 1).slice(2), meanNow)}</div>
       ${rankTxt || paceTxt ? `<p class="p" style="margin:2px 0 8px">${[rankTxt, paceTxt].filter(Boolean).join(' ')}</p>` : ''}
       <div class="readout" id="ro2"></div>
       <div id="c2"></div>
@@ -241,12 +245,13 @@
     </div></section>`;
 
     // ---------- Szenarien ----------
-    html += `<section class="card"><div class="hd"><h2>${winter ? 'Was, wenn der Winter wird wie …' : 'Was, wenn der Sommer wird wie …'}</h2><span>${seasonName}</span></div><div class="bd">
+    html += `<section class="card"><div class="hd"><h2>${winter ? 'Wie weit reicht das Gas?' : 'Wie voll wird es bis November?'}</h2><span>${seasonName}</span></div><div class="bd">
+      <p class="p" style="margin-bottom:8px">${winter ? 'Gestrichelt: So ginge es ab heute weiter, wenn der Rest des Winters so verläuft wie in einem früheren Jahr.' : 'Gestrichelt: So ginge es ab heute weiter, wenn so viel eingespeichert wird wie in einem früheren Jahr.'}</p>
       <div class="readout" id="ro1"></div>
       <div id="c1"></div>
       <div class="legend" id="lg1"></div>
-      <div class="wins" id="wins" style="margin-top:12px"></div>
       <div id="sctab"></div>
+      <details class="more"><summary>Andere Jahre vergleichen</summary><div class="wins" id="wins"></div></details>
       <p class="small">Jede gestrichelte Linie zeigt, wie sich der Füllstand ab heute entwickeln würde, wenn täglich genauso viel Gas ein- und ausgespeichert wird wie am selben Tag im jeweiligen Vergleichsjahr. ${winter ? 'Steile Linien entstehen durch kalte Winter, aber auch durch Marktlage und Speicherstand im jeweiligen Jahr. ' : ''}Das ist ein Rechenbeispiel, keine Prognose: Vor 2022 lag der Verbrauch höher, und volle Speicher konnten schneller ausspeichern als heutige.</p>
     </div></section>`;
 
@@ -257,7 +262,12 @@
       ${st && st.vorgaben ? `<p class="small">Gesetzliche Vorgaben (bis ${dYear(T(st.vorgaben_bis))}): ${st.vorgaben.map(v => esc(v.text)).join(' · ')}</p>` : ''}
     </div></section>`;
 
-    html += `<footer class="foot">Daten: <a href="https://agsi.gie.eu" rel="noopener">GIE AGSI+</a> (Gas Infrastructure Europe), täglich aktualisiert. Ein Gastag läuft von 6 bis 6 Uhr; Werte der letzten Tage können noch korrigiert werden.<br>Alle Angaben ohne Gewähr.</footer>`;
+    const upd = de.updated ? new Date(de.updated) : null;
+    const updTxt = upd && !isNaN(upd) ? upd.toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' }) + ' Uhr' : '';
+    html += `<footer class="foot">${updTxt ? `Zuletzt abgerufen: ${updTxt}<br>` : ''}Daten: <a href="https://agsi.gie.eu" rel="noopener">GIE AGSI+</a> (Gas Infrastructure Europe), täglich aktualisiert. Ein Gastag läuft von 6 bis 6 Uhr; Werte der letzten Tage können noch korrigiert werden.<br>Alle Angaben ohne Gewähr.</footer>`;
+    // Warnung, falls die Daten veraltet sind (GIE veröffentlicht täglich gegen 19:30 Uhr den Vortag)
+    const ageDays = (Date.now() - last.t) / DAY;
+    if (ageDays > 3.5) html = `<div class="stale">Hinweis: Die neuesten verfügbaren Daten sind vom ${dYear(last.t)}. Die Datenquelle hat seitdem nichts Neues veröffentlicht oder der Abruf ist gestört.</div>` + html;
     $app.innerHTML = html;
 
     // ---------- Diagramm-Baustein ----------
@@ -270,8 +280,8 @@
       s += `<rect x="${L}" y="${y(ZONE_RISK)}" width="${W - L - R}" height="${y(ZONE_CRIT) - y(ZONE_RISK)}" fill="var(--s2)" opacity=".10"/>`;
       s += `<rect x="${L}" y="${y(ZONE_CRIT)}" width="${W - L - R}" height="${y(0) - y(ZONE_CRIT)}" fill="var(--s3)" opacity=".12"/>`;
       for (let v = 0; v <= 100; v += 20) s += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 5}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`;
-      s += `<text x="${L + 4}" y="${y(ZONE_RISK) + 11}" class="zl">erhöhtes Risiko</text>`;
-      s += `<text x="${L + 4}" y="${y(ZONE_CRIT) + 11}" class="zl" style="fill:var(--s3)">kritisch</text>`;
+      s += `<text x="${L + 4}" y="${y(ZONE_RISK) + 11}" class="zl" style="paint-order:stroke;stroke:var(--card);stroke-width:3px">erhöhtes Risiko</text>`;
+      s += `<text x="${L + 4}" y="${y(ZONE_CRIT) + 11}" class="zl" style="fill:var(--s3);paint-order:stroke;stroke:var(--card);stroke-width:3px">kritisch</text>`;
       // Monatsmarken
       const d0 = new Date(cfg.x0);
       for (let m = 0; m < 14; m++) {
@@ -343,15 +353,23 @@
       document.getElementById('lg1').innerHTML = `<span><i style="border-color:var(--accent)"></i>${seasonName} bisher</span>` +
         chosen.map(r => `<span><i class="d" style="border-color:${colorOf.get(r.name)}"></i>wie ${r.name}</span>`).join('');
       document.getElementById('wins').innerHTML = refs.slice().sort((a, b) => a.k - b.k).map(r =>
-        `<button class="win${sel.has(r.name) ? ' on' : ''}" data-n="${r.name}" style="${sel.has(r.name) ? 'background:' + colorOf.get(r.name) : ''}">${r.name}</button>`).join('');
+        `<button class="win${sel.has(r.name) ? ' on' : ''}" data-n="${r.name}" style="${sel.has(r.name) ? 'background:' + colorOf.get(r.name) : ''}">${r.name}</button>`).join('') + '<p class="small" style="flex-basis:100%;margin-top:4px">Bis zu vier Jahre gleichzeitig. Daten vor 2013 sind unvollständig und fehlen deshalb.</p>';
       const feb1 = winter ? Date.UTC(sy + 1, 1, 1) : Date.UTC(sy, 10, 1);
+      const p0 = v => NF0.format(v) + '\u00a0%';
       const rowsH = chosen.slice().sort((a, b) => metric(a) - metric(b)).map(r => {
         const f = r.pts.find(q => q[0] === feb1);
-        const critTxt = r.empty ? `<span class="bad">leer ${dShort(r.empty)}</span>` : r.crit ? `<span class="bad">${dShort(r.crit)}</span>` : r.risk ? `<span class="warnc">&lt;30 % ${dShort(r.risk)}</span>` : '–';
-        return `<div class="sc"><div class="n"><span class="dot" style="background:${colorOf.get(r.name)}"></span>wie ${r.name}${r.tag ? `<small>${r.tag} seit ${refs[refs.length - 1].name}</small>` : ''}</div>
-          <div>${f ? pct(f[1]) : '–'}</div><div>${winter ? pct(r.min.v) : pct(r.end)}</div><div>${winter ? critTxt : ''}</div></div>`;
+        let txt;
+        if (winter) {
+          const parts = [];
+          if (f && feb1 > last.t) parts.push(`am 1. Februar noch ${p0(f[1])}`);
+          if (r.empty) parts.push(`<span class="bad">rechnerisch leer ab ${dLong(r.empty)}</span>`);
+          else if (r.crit) parts.push(`<span class="bad">kritisch (unter 15&nbsp;%) ab ${dLong(r.crit)}</span>`, `Tiefststand ${p0(r.min.v)}`);
+          else parts.push(`Tiefststand ${p0(r.min.v)} um den ${dLong(r.min.t)}`, r.risk ? `<span class="warnc">unter 30&nbsp;% ab ${dLong(r.risk)}</span>` : 'bleibt über 30&nbsp;%');
+          txt = parts.join(', ');
+        } else txt = `am 1. November ${p0(f ? f[1] : r.end)}`;
+        return `<div class="scr"><span class="dot" style="background:${colorOf.get(r.name)}"></span><div><b>Wie ${r.name}</b>${r.tag ? ` <span class="tg">${r.tag} seit ${refs[refs.length - 1].name}</span>` : ''}<br>${txt.charAt(0).toUpperCase() + txt.slice(1)}.</div></div>`;
       }).join('');
-      document.getElementById('sctab').innerHTML = chosen.length ? `<div class="sc h"><div>Szenario</div><div>${winter ? '1. Feb.' : '1. Nov.'}</div><div>${winter ? 'Tiefst' : 'Ende'}</div><div>${winter ? 'unter 15 %' : ''}</div></div>${rowsH}` : '<p class="small">Oben ein oder mehrere Vergleichsjahre antippen.</p>';
+      document.getElementById('sctab').innerHTML = chosen.length ? rowsH : '<p class="small">Unten ein oder mehrere Vergleichsjahre auswählen.</p>';
     }
     document.getElementById('wins').addEventListener('click', e => {
       const b = e.target.closest('.win'); if (!b) return;
