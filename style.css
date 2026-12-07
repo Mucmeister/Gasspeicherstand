@@ -131,3 +131,6 @@ details.more summary::after{content:" ›";display:inline-block;transition:trans
 details.more[open] summary::after{transform:rotate(90deg)}
 details.more .wins{margin-top:10px}
 .stale{background:color-mix(in srgb,var(--s2) 15%,var(--card));border:1px solid var(--s2);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.45;margin-top:8px}
+
+.card h2.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .l{white-space:nowrap}

@@ -33,7 +33,7 @@
   }
 
   // Neue Version erkennen: index.html wird vom Browser bis zu 10 Minuten zwischengespeichert
-  const APP_VERSION = '5';
+  const APP_VERSION = '6';
   fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(v => {
     v = (v || '').trim();
     if (v && v !== APP_VERSION && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v);
@@ -232,7 +232,7 @@
       return `<div class="tile"><span class="l">${lbl}</span><b>${pct(ref)}</b><span class="d ${d < 0 ? 'neg' : 'pos'}">heute ${NF1.format(Math.abs(d))} Prozent&shy;punkte ${d < 0 ? 'weniger' : 'mehr'}</span></div>`;
     };
     html += `<section class="card"><div class="hd"><h2>Im Vergleich zu früheren Jahren</h2><span>Speicherjahr ${gy}/${String(gy + 1).slice(2)}</span></div><div class="bd">
-      <div class="tiles">${tile('Vor einem Jahr', ya ? ya.full : null)}${tile('Durchschnitt ' + (gy - 10) + '–' + String(gy - 1).slice(2), meanNow)}</div>
+      <div class="tiles">${tile('Vor einem Jahr', ya ? ya.full : null)}${tile('Ø ' + (gy - 10) + '–' + String(gy - 1).slice(2), meanNow)}</div>
       ${rankTxt || paceTxt ? `<p class="p" style="margin:2px 0 8px">${[rankTxt, paceTxt].filter(Boolean).join(' ')}</p>` : ''}
       <div class="readout" id="ro2"></div>
       <div id="c2"></div>
@@ -256,7 +256,7 @@
     </div></section>`;
 
     // ---------- Hinweis Ausspeicherung ----------
-    html += `<section class="card"><div class="hd"><h2>Warum 20 % nicht „noch 20 % Reserve“ heißt</h2></div><div class="bd">
+    html += `<section class="card"><div class="hd"><h2 class="one">Warum 20&nbsp;% keine Reserve sind</h2></div><div class="bd">
       <p class="p">Je leerer ein Speicher ist, desto geringer ist der Druck darin – und desto langsamer lässt sich Gas entnehmen. Bei niedrigen Füllständen kann die Ausspeicherleistung an kalten Tagen nicht mehr reichen, obwohl noch Gas im Speicher ist.</p>
       <p class="p">Der Druck nimmt schon unter etwa <b style="color:var(--s1)">50 %</b> spürbar ab. Die farbigen Bereiche dienen zur Orientierung: <b style="color:var(--s2)">unter 30 %</b> erhöhtes Risiko, <b style="color:var(--s3)">unter 15 %</b> kritischer Bereich. Das sind keine technischen Grenzwerte – sie unterscheiden sich je nach Speicher.</p>
       ${st && st.vorgaben ? `<p class="small">Gesetzliche Vorgaben (bis ${dYear(T(st.vorgaben_bis))}): ${st.vorgaben.map(v => esc(v.text)).join(' · ')}</p>` : ''}
