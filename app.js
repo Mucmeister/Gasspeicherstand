@@ -33,7 +33,7 @@
   }
 
   // Neue Version erkennen: index.html wird vom Browser bis zu 10 Minuten zwischengespeichert
-  const APP_VERSION = '6';
+  const APP_VERSION = '7';
   fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(v => {
     v = (v || '').trim();
     if (v && v !== APP_VERSION && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v);
@@ -144,7 +144,7 @@
         if (v > p0) g += `<path d="${arc(p0, Math.min(v, p1))}" fill="none" stroke="${bd.c}" stroke-width="${sw}"/>`;
       });
       // Schwellen beschriften
-      [15, 30, 50].forEach(p => { const [x, y] = P(ang(p), r + sw / 2 + 9); g += `<text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="gt">${p}</text>`; });
+      [0, 15, 30, 50, 75, 100].forEach(p => { const [x, y] = P(ang(p), r + sw / 2 + 9); g += `<text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="gt">${p}</text>`; });
       // Ende des Füllstands markieren
       { const [x, y] = P(ang(v), r); g += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="var(--card)" stroke="var(--ink)" stroke-width="2.5"/>`; }
       // langjähriger Durchschnitt an diesem Tag
