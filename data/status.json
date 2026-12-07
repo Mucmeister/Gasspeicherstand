@@ -1,0 +1,11 @@
+{
+  "_hinweis": "Von Hand gepflegt. stufe: 0 = keine, 1 = Frühwarnstufe, 2 = Alarmstufe, 3 = Notfallstufe",
+  "stufe": 1,
+  "seit": "2025-07-01",
+  "quelle": "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/Versorgungssicherheit/Gas/Hintergrund/start.html",
+  "vorgaben": [
+    {"datum": "11-01", "prozent": 70, "text": "1. November: rund 70 % (80 % in den meisten Speichern, 45 % in sechs Porenspeichern)"},
+    {"datum": "02-01", "prozent": 30, "text": "1. Februar: 30 % (40 % in den vier bayerischen Porenspeichern)"}
+  ],
+  "vorgaben_bis": "2027-03-31"
+}
