@@ -33,7 +33,7 @@
   }
 
   // Neue Version erkennen: index.html wird vom Browser bis zu 10 Minuten zwischengespeichert
-  const APP_VERSION = '9';
+  const APP_VERSION = '10';
   fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(v => {
     v = (v || '').trim();
     if (v && v !== APP_VERSION && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v);
@@ -113,9 +113,9 @@
 
     // ---------- Kopf ----------
     const BANDS = [
-      { lo: 0, hi: 15, c: 'var(--s3)', t: 'kritisch' },
-      { lo: 15, hi: 30, c: 'var(--s2)', t: 'erhöhtes Risiko' },
-      { lo: 30, hi: 50, c: 'var(--s1)', t: 'Ausspeicherleistung sinkt' },
+      { lo: 0, hi: 15, c: 'var(--s3)', tc: 'var(--s3t)', t: 'kritisch' },
+      { lo: 15, hi: 30, c: 'var(--s2)', tc: 'var(--s2t)', t: 'erhöhtes Risiko' },
+      { lo: 30, hi: 50, c: 'var(--s1)', tc: 'var(--s1t)', t: 'Ausspeicherleistung sinkt' },
       { lo: 50, hi: 100, c: 'var(--accent)', t: 'normaler Bereich' }
     ];
     const dPts = prev ? last.full - prev.full : null;
@@ -189,7 +189,7 @@
       <h1>Gasspeicher Deutschland</h1>
       <div class="gauge">${gauge}<div class="c"><div class="v">${NF1.format(last.full)}<small>%</small></div>
         <div class="t">${NF0.format(last.twh)} von ${NF0.format(wgvNow)} TWh</div>
-        <div class="zn" style="color:${bandNow.c}">${bandNow.t}</div></div></div>
+        <div class="zn" style="color:${bandNow.tc || bandNow.c}">${bandNow.t}</div></div></div>
       <div class="chips">${heroChips.join('')}</div>
       <div class="stand">Stand: Gastag ${dYear(last.t)}${last.st === 'E' ? ' (vorläufig)' : ''}${net != null ? `<br>${net < 0 ? 'Ausspeicherung' : 'Einspeicherung'} ${NF0.format(Math.abs(net))} GWh pro Tag` : ''}${nextTxt ? `<br>Nächste Werte: ${nextTxt}` : ''}</div>
       <div class="glegend">${legend}</div>
@@ -284,7 +284,7 @@
     // ---------- Hinweis Ausspeicherung ----------
     html += `<section class="card"><div class="hd"><h2 class="one">Warum 20&nbsp;% keine Reserve sind</h2></div><div class="bd">
       <p class="p">Je leerer ein Speicher ist, desto geringer ist der Druck darin – und desto langsamer lässt sich Gas entnehmen. Bei niedrigen Füllständen kann die Ausspeicherleistung an kalten Tagen nicht mehr reichen, obwohl noch Gas im Speicher ist.</p>
-      <p class="p">Der Druck nimmt schon unter etwa <b style="color:var(--s1)">50 %</b> spürbar ab. Die farbigen Bereiche dienen zur Orientierung: <b style="color:var(--s2)">unter 30 %</b> erhöhtes Risiko, <b style="color:var(--s3)">unter 15 %</b> kritischer Bereich. Das sind keine technischen Grenzwerte – sie unterscheiden sich je nach Speicher.</p>
+      <p class="p">Der Druck nimmt schon unter etwa <b style="color:var(--s1t)">50 %</b> spürbar ab. Die farbigen Bereiche dienen zur Orientierung: <b style="color:var(--s2t)">unter 30 %</b> erhöhtes Risiko, <b style="color:var(--s3t)">unter 15 %</b> kritischer Bereich. Das sind keine technischen Grenzwerte – sie unterscheiden sich je nach Speicher.</p>
       ${st && st.vorgaben ? `<p class="small">Gesetzliche Vorgaben (bis ${dYear(T(st.vorgaben_bis))}): ${st.vorgaben.map(v => esc(v.text)).join(' · ')}</p>` : ''}
     </div></section>`;
 
@@ -307,7 +307,7 @@
       s += `<rect x="${L}" y="${y(ZONE_CRIT)}" width="${W - L - R}" height="${y(0) - y(ZONE_CRIT)}" fill="var(--s3)" opacity=".12"/>`;
       for (let v = 0; v <= 100; v += 20) s += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 5}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`;
       s += `<text x="${L + 4}" y="${y(ZONE_RISK) + 11}" class="zl" style="paint-order:stroke;stroke:var(--card);stroke-width:3px">erhöhtes Risiko</text>`;
-      s += `<text x="${L + 4}" y="${y(ZONE_CRIT) + 11}" class="zl" style="fill:var(--s3);paint-order:stroke;stroke:var(--card);stroke-width:3px">kritisch</text>`;
+      s += `<text x="${L + 4}" y="${y(ZONE_CRIT) + 11}" class="zl" style="fill:var(--s3t);paint-order:stroke;stroke:var(--card);stroke-width:3px">kritisch</text>`;
       // Monatsmarken
       const d0 = new Date(cfg.x0);
       for (let m = 0; m < 14; m++) {
