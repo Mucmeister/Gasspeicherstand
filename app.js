@@ -33,7 +33,7 @@
   }
 
   // Neue Version erkennen: index.html wird vom Browser bis zu 10 Minuten zwischengespeichert
-  const APP_VERSION = '11';
+  const APP_VERSION = '12';
   fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(v => {
     v = (v || '').trim();
     if (v && v !== APP_VERSION && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v);
@@ -213,7 +213,8 @@
     }
     const nextTxt = nextUpdate();
 
-    let html = `<header class="hero">
+    const SHARE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    let html = `<button class="share" id="share" aria-label="Seite teilen">${SHARE_ICON}</button><header class="hero">
       <h1>Gasspeicher Deutschland</h1>
       <div class="gauge">${gauge}<div class="c"><div class="v">${NF1.format(last.full)}<small>%</small></div>
         <div class="t">${NF0.format(last.twh)} von ${NF0.format(wgvNow)} TWh</div>
@@ -323,6 +324,22 @@
     const ageDays = (Date.now() - last.t) / DAY;
     if (ageDays > 3.5) html = `<div class="stale">Hinweis: Die neuesten verfügbaren Daten sind vom ${dYear(last.t)}. Die Datenquelle hat seitdem nichts Neues veröffentlicht oder der Abruf ist gestört.</div>` + html;
     $app.innerHTML = html;
+
+    // ---------- Teilen ----------
+    document.getElementById('share').addEventListener('click', async () => {
+      const url = 'https://mucmeister.github.io/Gasspeicherstand/';
+      const text = `Gasspeicher Deutschland: ${pct(last.full)} gefüllt (${bandNow.t}), Stand ${dLong(last.t)}.`;
+      if (navigator.share) {
+        try { await navigator.share({ title: 'Gasspeicher Deutschland', text, url }); } catch (e) { /* abgebrochen */ }
+        return;
+      }
+      try { await navigator.clipboard.writeText(text + ' ' + url); toast('Link kopiert'); }
+      catch (e) { toast(url); }
+    });
+    function toast(msg) {
+      const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+      setTimeout(() => t.classList.add('show'), 10); setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 2200);
+    }
 
     // ---------- Diagramm-Baustein ----------
     function chart(host, ro, cfg) {

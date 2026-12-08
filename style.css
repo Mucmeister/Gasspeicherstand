@@ -146,3 +146,11 @@ details.more .wins{margin-top:10px}
 .ptr.ready .ptr-i{transform:rotate(180deg)}
 .ptr.busy .ptr-i{animation:ptrspin .8s linear infinite}
 @keyframes ptrspin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+
+.wrap{position:relative}
+.share{position:absolute;top:8px;right:12px;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);
+  color:var(--accent);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--shadow);z-index:5}
+.share:active{transform:scale(.94)}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;transition:all .25s;
+  background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:60}
+.toast.show{opacity:1;transform:translate(-50%,0)}
