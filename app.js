@@ -33,16 +33,16 @@
   }
 
   // Neue Version erkennen: index.html wird vom Browser bis zu 10 Minuten zwischengespeichert
-  const APP_VERSION = '10';
+  const APP_VERSION = '11';
   fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(v => {
     v = (v || '').trim();
     if (v && v !== APP_VERSION && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v);
   }).catch(() => {});
 
   async function main() {
-    let de, st;
+    let de, st, kalt;
     try {
-      [de, st] = await Promise.all([getJSON('data/de.json'), getJSON('data/status.json').catch(() => null)]);
+      [de, st, kalt] = await Promise.all([getJSON('data/de.json'), getJSON('data/status.json').catch(() => null), getJSON('data/kalt.json').catch(() => null)]);
     } catch (e) {
       $app.innerHTML = '<div class="err">Die Daten sind gerade nicht verfügbar. Bitte später noch einmal versuchen.</div>';
       return;
@@ -64,6 +64,24 @@
     const seasonName = winter ? `Winter ${sy}/${String(sy + 1).slice(2)}` : `Sommer ${sy}`;
 
     // ---------- Szenarien: Netto-Gasbewegungen früherer Jahre ab heute ----------
+    // Szenario aus einer Funktion, die je Tag die Änderung in Prozentpunkten liefert (oder null)
+    function scenarioBy(deltaPct, fromT, toT, startTwh) {
+      const pts = [[fromT, startTwh / wgvNow * 100]];
+      let L = startTwh, have = 0, need = 0, empty = null, crit = null, risk = null, min = { t: fromT, v: pts[0][1] };
+      for (let t = fromT + DAY; t <= toT; t += DAY) {
+        need++;
+        const p = deltaPct(t);
+        if (p != null) have++;
+        L = Math.min(wgvNow, Math.max(0, L + (p || 0) / 100 * wgvNow));
+        const v = L / wgvNow * 100;
+        pts.push([t, v]);
+        if (v < min.v) min = { t, v };
+        if (risk === null && v < ZONE_RISK) risk = t;
+        if (crit === null && v < ZONE_CRIT) crit = t;
+        if (empty === null && L <= 0.05) empty = t;
+      }
+      return { pts, ok: need === 0 || have / need > 0.95, empty, crit, risk, min };
+    }
     function scenario(offsetYears, fromT, toT, startTwh) {
       const pts = [[fromT, startTwh / wgvNow * 100]];
       let L = startTwh, have = 0, need = 0, empty = null, crit = null, risk = null, min = { t: fromT, v: pts[0][1] };
@@ -95,20 +113,30 @@
       sc.end = sc.pts[sc.pts.length - 1][1];
       refs.push(sc);
     }
+    // Sehr kalte Winter (vor Beginn der AGSI-Daten) über das Temperaturmodell, nur im Winterhalbjahr
+    const md = t => { const d = new Date(t); return String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); };
+    if (winter && kalt && kalt.winters) Object.entries(kalt.winters).forEach(([name, w], i) => {
+      const sc = scenarioBy(t => w.d[md(t)] != null ? w.d[md(t)] : (md(t) === '02-29' ? w.d['02-28'] : null), last.t, S1, last.twh);
+      if (!sc.ok) return;
+      sc.name = name; sc.model = true; sc.normal = !!w.normal; sc.k = 100 + i; sc.end = sc.pts[sc.pts.length - 1][1];
+      refs.push(sc);
+    });
     // Einordnung: im Winter nach Tiefpunkt, im Sommer nach Endstand
     const metric = s => winter ? s.min.v : s.end;
-    const sorted = refs.slice().sort((a, b) => metric(a) - metric(b));
+    const sorted = refs.filter(r => !r.model).sort((a, b) => metric(a) - metric(b));
     const sel = new Set();
     if (sorted.length) {
-      const named = refs.find(r => r.name === '2010/11');
-      sel.add((named || sorted[0]).name);
+      sel.add(sorted[0].name);
       sel.add(sorted[Math.floor(sorted.length / 2)].name);
-      sel.add(sorted[sorted.length - 1].name);
+      if (!refs.some(r => r.model)) sel.add(sorted[sorted.length - 1].name);
     }
+    ['2010/11', '1962/63'].forEach(n => { if (refs.some(r => r.model && r.name === n)) sel.add(n); });
     if (winter) sorted.forEach(s => {
       s.tag = s === sorted[0] ? 'stärkste Entnahme' : s === sorted[sorted.length - 1] ? 'geringste Entnahme' : s === sorted[Math.floor(sorted.length / 2)] ? 'mittlere Entnahme' : '';
     });
     const colorOf = new Map();
+    const MODEL_COLORS = { '1962/63': '#e8368f', '2010/11': '#00a3c4', '1995/96': '#c2417f', '1996/97': '#d48a00', '1984/85': '#8a8f98', '1986/87': '#5f8f3e', 'Ø 1991–2020': '#8a93a3' };
+    refs.filter(r => r.model).forEach(r => { r.tag = r.normal ? 'Temperaturmodell, Durchschnittswinter' : 'Temperaturmodell'; colorOf.set(r.name, MODEL_COLORS[r.name] || '#888'); });
     sorted.forEach((s, i) => colorOf.set(s.name, i === 0 ? SC_COLORS[0] : i === sorted.length - 1 ? SC_COLORS[2] : i === Math.floor(sorted.length / 2) ? SC_COLORS[1] : SC_COLORS[3 + (i % 3)]));
 
     // ---------- Kopf ----------
@@ -377,25 +405,27 @@
         series: [...chosen.map(r => ({ label: r.name, color: colorOf.get(r.name), w: 2.2, dash: true, pts: r.pts })), curSeries]
       });
       document.getElementById('lg1').innerHTML = `<span><i style="border-color:var(--accent)"></i>${seasonName} bisher</span>` +
-        chosen.map(r => `<span><i class="d" style="border-color:${colorOf.get(r.name)}"></i>wie ${r.name}</span>`).join('');
+        chosen.map(r => `<span><i class="d" style="border-color:${colorOf.get(r.name)}"></i>${r.normal ? 'Ø-Winter' : 'wie ' + r.name}${r.model && !r.normal ? '*' : ''}</span>`).join('');
       document.getElementById('wins').innerHTML = refs.slice().sort((a, b) => a.k - b.k).map(r =>
-        `<button class="win${sel.has(r.name) ? ' on' : ''}" data-n="${r.name}" style="${sel.has(r.name) ? 'background:' + colorOf.get(r.name) : ''}">${r.name}</button>`).join('') + '<p class="small" style="flex-basis:100%;margin-top:4px">Bis zu vier Jahre gleichzeitig. Daten vor 2013 sind unvollständig und fehlen deshalb.</p>';
+        `<button class="win${sel.has(r.name) ? ' on' : ''}" data-n="${r.name}" style="${sel.has(r.name) ? 'background:' + colorOf.get(r.name) : ''}">${r.normal ? 'Ø-Winter' : r.name}${r.model && !r.normal ? '*' : ''}</button>`).join('') + '<p class="small" style="flex-basis:100%;margin-top:4px">Bis zu vier Jahre gleichzeitig. * = berechnet aus den Temperaturen des Winters (Temperaturmodell), weil es dafür keine vollständigen Speicherdaten gibt.</p>';
       const feb1 = winter ? Date.UTC(sy + 1, 1, 1) : Date.UTC(sy, 10, 1);
       const p0 = v => NF0.format(v) + '\u00a0%';
+      const oldestReal = (refs.filter(r => !r.model).sort((a, b) => b.k - a.k)[0] || {}).name || '';
       const rowsH = chosen.slice().sort((a, b) => metric(a) - metric(b)).map(r => {
         const f = r.pts.find(q => q[0] === feb1);
         let txt;
         if (winter) {
           const parts = [];
-          if (f && feb1 > last.t) parts.push(`am 1. Februar noch ${p0(f[1])}`);
+          if (f && feb1 > last.t && !(r.empty && r.empty < feb1)) parts.push(`am 1. Februar noch ${p0(f[1])}`);
           if (r.empty) parts.push(`<span class="bad">rechnerisch leer ab ${dLong(r.empty)}</span>`);
           else if (r.crit) parts.push(`<span class="bad">kritisch (unter 15&nbsp;%) ab ${dLong(r.crit)}</span>`, `Tiefststand ${p0(r.min.v)}`);
           else parts.push(`Tiefststand ${p0(r.min.v)} um den ${dLong(r.min.t)}`, r.risk ? `<span class="warnc">unter 30&nbsp;% ab ${dLong(r.risk)}</span>` : 'bleibt über 30&nbsp;%');
           txt = parts.join(', ');
         } else txt = `am 1. November ${p0(f ? f[1] : r.end)}`;
-        return `<div class="scr"><span class="dot" style="background:${colorOf.get(r.name)}"></span><div><b>Wie ${r.name}</b>${r.tag ? ` <span class="tg">${r.tag} seit ${refs[refs.length - 1].name}</span>` : ''}<br>${txt.charAt(0).toUpperCase() + txt.slice(1)}.</div></div>`;
+        return `<div class="scr"><span class="dot" style="background:${colorOf.get(r.name)}"></span><div><b>${r.normal ? 'Durchschnittlicher Winter' : 'Wie ' + r.name}</b>${r.tag ? ` <span class="tg">${r.model ? (r.normal ? 'Temperaturmodell, Ø 1991–2020' : 'Temperaturmodell') : r.tag + ' seit ' + oldestReal}</span>` : ''}<br>${txt.replace(/^((?:<[^>]+>)?)(\S)/, (m, a, b) => a + b.toUpperCase())}.</div></div>`;
       }).join('');
-      document.getElementById('sctab').innerHTML = chosen.length ? rowsH : '<p class="small">Unten ein oder mehrere Vergleichsjahre auswählen.</p>';
+      const modelNote = chosen.some(r => r.model) && kalt ? `<p class="small">Temperaturmodell: Winter vor ${oldestReal || '2013'} fehlen in den Speicherdaten. Für sie wird berechnet, wie viel Gas bei den damaligen Temperaturen nach dem heutigen Verbrauchsverhalten (Winter ${kalt.fit.join(', ')}) ausgespeichert würde. Nachgerechnet lag das Modell bis Ende März im Mittel um ${NF0.format(kalt.mae)} Prozentpunkte daneben. Es kennt keine Preise, keine LNG-Mengen und nicht die sinkende Ausspeicherleistung bei leeren Speichern – „rechnerisch leer“ heißt in der Praxis: Gas müsste anderswo herkommen oder eingespart werden.</p>` : '';
+      document.getElementById('sctab').innerHTML = chosen.length ? rowsH + modelNote : '<p class="small">Unten ein oder mehrere Vergleichsjahre auswählen.</p>';
     }
     document.getElementById('wins').addEventListener('click', e => {
       const b = e.target.closest('.win'); if (!b) return;

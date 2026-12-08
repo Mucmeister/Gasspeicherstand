@@ -21,3 +21,5 @@ Live: https://mucmeister.github.io/Gasspeicherstand/ (GitHub Pages, Branch `main
 - Szenarien: tägliche Änderung in Prozentpunkten aus früheren Wintern ab heute; nur Jahre mit vollständiger Meldung (Arbeitsgasvolumen > 70 % des heutigen, also ab 2013/14). Immer als Rechenbeispiel, nicht als Prognose bezeichnen.
 - Texte für Laien: kurz, „Prozentpunkte“ statt „Pkt.“, Überschriften einzeilig.
 - Quelle GIE AGSI+ muss sichtbar genannt sein (Nutzungsbedingung).
+- Sehr kalte Winter (1962/63, 1984/85, 1986/87, 1995/96, 1996/97, 2010/11, Ø 1991–2020) über Temperaturmodell `tools/kaeltewinter.py` → `data/kalt.json` (läuft abends in der Action). Modell: tägliche Änderung = a + b·Heizgrade + Wochenende, gefittet auf die Winter ab 2022/23, Achsenabschnitt an die letzten 45 Tage des laufenden Winters angepasst. Nachrechnung: Fehler bis 31.3. im Mittel ~9 Prozentpunkte – immer so offen ausweisen. In der Seite mit * markiert.
+- `tools/update.py` holt normalerweise nur die letzten 60 Tage und ergänzt `de.json` (nie kürzen); sonntags früh vollständiger Abruf.

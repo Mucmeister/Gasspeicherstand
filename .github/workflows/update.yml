@@ -8,7 +8,7 @@ on:
     - cron: '10 5 * * *'
   workflow_dispatch:
   push:
-    paths: ['tools/update.py', '.github/workflows/update.yml']
+    paths: ['tools/update.py', 'tools/kaeltewinter.py', '.github/workflows/update.yml']
 permissions:
   contents: write
 concurrency: update  # nur ein Lauf gleichzeitig
@@ -23,6 +23,12 @@ jobs:
       - run: python tools/update.py
         env:
           GIE_API_KEY: ${{ secrets.GIE_API_KEY }}
+      - name: Temperaturmodell für kalte Winter (einmal täglich, abends)
+        if: github.event_name != 'schedule' || github.event.schedule == '50 17 * * *' || github.event.schedule == '50 18 * * *'
+        continue-on-error: true
+        run: |
+          pip install -q numpy
+          python tools/kaeltewinter.py
       - name: Änderungen speichern
         run: |
           git config user.name "gasspeicher-bot"

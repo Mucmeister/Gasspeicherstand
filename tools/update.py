@@ -62,27 +62,42 @@ def main():
         print("GIE_API_KEY fehlt – bitte als Repository-Secret anlegen.", file=sys.stderr)
         sys.exit(1)
     today = dt.datetime.utcnow().date().isoformat()
-    # Startdatum ermitteln: manche Zeiträume vor Datenbeginn liefern eine leere Antwort
-    start = None
-    for cand in (HIST_START, "2011-01-01", "2012-01-01", "2015-01-01"):
-        probe = get({"country": "DE", "from": cand, "to": today, "page": 1, "size": 1})
-        if probe.get("data"):
-            start = cand
-            break
-        print(f"  leer ab {cand}: {json.dumps(probe, ensure_ascii=False)[:400]}", flush=True)
-    if start is None:
-        probe = get({"country": "DE", "size": 1})
-        print("  ohne Zeitraum:", json.dumps(probe, ensure_ascii=False)[:600], flush=True)
-        raise RuntimeError("AGSI liefert keine Daten – Schlüssel prüfen")
-    print("Startdatum:", start, flush=True)
-    rows, page = [], 1
+    # Bestehende Daten laden – neue Werte werden nur ergänzt bzw. überschrieben, nie wird die Reihe gekürzt
+    path = os.path.join(OUT, "de.json")
+    old = {}
+    if os.path.exists(path):
+        try:
+            old = {r[0]: r for r in json.load(open(path, encoding="utf-8"))["rows"]}
+        except Exception:
+            old = {}
+    full_run = len(old) < 1000 or dt.datetime.utcnow().weekday() == 6 and dt.datetime.utcnow().hour < 8
+    if full_run:
+        # Startdatum ermitteln: Zeiträume vor Datenbeginn liefern eine leere Antwort
+        start = None
+        for cand in (HIST_START, "2011-01-01", "2012-01-01", "2015-01-01"):
+            probe = get({"country": "DE", "from": cand, "to": today, "page": 1, "size": 1})
+            if probe.get("data"):
+                start = cand
+                break
+        if start is None:
+            raise RuntimeError("AGSI liefert keine Daten – Schlüssel prüfen")
+    else:
+        start = (dt.datetime.utcnow().date() - dt.timedelta(days=60)).isoformat()   # Korrekturen der letzten Wochen
+    print("Abruf ab", start, "(vollständig)" if full_run else "(letzte 60 Tage)", flush=True)
+    rows, page, last_page = [], 1, None
     while True:
-        d = get({"country": "DE", "from": start, "to": today, "page": page, "size": 300})
-        data = d.get("data") or []
+        for attempt in range(4):
+            d = get({"country": "DE", "from": start, "to": today, "page": page, "size": 300})
+            data = d.get("data") or []
+            last_page = int(d.get("last_page") or 1)
+            if data or page > last_page:
+                break
+            print(f"  Seite {page} leer – neuer Versuch", flush=True)
+            time.sleep(5 * (attempt + 1))
+        if not data and page <= last_page:
+            raise RuntimeError(f"Seite {page} von {last_page} blieb leer – Abbruch ohne Speichern")
         rows.extend(data)
-        if page == 1:
-            print("Beispielzeile:", json.dumps(data[:1], ensure_ascii=False)[:800], flush=True)
-        if page >= int(d.get("last_page") or 1) or not data:
+        if page >= last_page:
             break
         page += 1
 
@@ -100,7 +115,10 @@ def main():
         # [Gastag, Füllstand %, Inhalt TWh, Einspeicherung GWh/d, Ausspeicherung GWh/d, Arbeitsgasvolumen TWh, Status E/C]
         out.append([day, round(full, 2), round(gis, 4), num(r.get("injection")), num(r.get("withdrawal")),
                     None if wgv is None else round(wgv, 4), (r.get("status") or "")[:1]])
-    out.sort(key=lambda x: x[0])
+    merged = dict(old)
+    for r in out:
+        merged[r[0]] = r
+    out = sorted(merged.values(), key=lambda x: x[0])
     if len(out) < 1000:
         raise RuntimeError(f"Zu wenige Daten: {len(out)} Tage")
     print(f"{len(out)} Tage, {out[0][0]} bis {out[-1][0]}, aktuell {out[-1][1]} %", flush=True)
