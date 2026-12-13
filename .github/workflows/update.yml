@@ -4,7 +4,8 @@ on:
     # GIE veröffentlicht täglich gegen 19:30 und 23:00 MEZ; morgens ein Nachlauf für Korrekturen
     - cron: '50 17 * * *'   # Sommerzeit: 19:50 Uhr
     - cron: '50 18 * * *'   # Winterzeit: 19:50 Uhr
-    - cron: '25 22 * * *'
+    - cron: '20 21 * * *'   # Sommerzeit: neuer Gastag ~23 Uhr
+    - cron: '25 22 * * *'   # Winterzeit: neuer Gastag ~23 Uhr
     - cron: '10 5 * * *'
   workflow_dispatch:
   push:

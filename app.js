@@ -33,7 +33,7 @@
   }
 
   // Neue Version erkennen: index.html wird vom Browser bis zu 10 Minuten zwischengespeichert
-  const APP_VERSION = '12';
+  const APP_VERSION = '13';
   fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(v => {
     v = (v || '').trim();
     if (v && v !== APP_VERSION && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v);
@@ -188,8 +188,9 @@
       (avgDay != null ? `<span class="avg"><i></i><b>${pct(avgDay)}</b> Ø an diesem Tag ${avgSpan}</span>` : '');
 
     // ---------- Nächste Aktualisierung abschätzen ----------
-    // GIE veröffentlicht täglich gegen 19:30 Uhr (dt. Zeit) den Vortag; die Action läuft um 17:50, 18:50, 22:25 und 05:10 UTC.
-    const RUNS_UTC = [[5, 10], [17, 50], [18, 50], [22, 25]];
+    // Ein neuer Gastag erscheint bei GIE gegen 23 Uhr (dt. Zeit) noch am selben Tag als vorläufiger Wert; Korrekturen folgen
+    // gegen 19:30 Uhr am Folgetag. Die Action läuft um 05:10, 17:50, 18:50, 21:20 und 22:25 UTC.
+    const RUNS_UTC = [[5, 10], [17, 50], [18, 50], [21, 20], [22, 25]];
     const berlin = t => {
       const p = {}; new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
         .formatToParts(new Date(t)).forEach(x => { p[x.type] = x.value; });
@@ -197,12 +198,12 @@
     };
     function nextUpdate() {
       const now = Date.now();
-      const pubDay = iso(last.t + 2 * DAY);           // Tag, an dem der nächste Gastag veröffentlicht wird
+      const pubDay = iso(last.t + DAY);               // der nächste Gastag erscheint am Abend dieses Tages
       const runs = [];
       const base = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate()) - DAY;
       for (let d = 0; d < 6; d++) RUNS_UTC.forEach(([h, m]) => runs.push(base + d * DAY + (h * 60 + m) * 60000));
       runs.sort((a, b) => a - b);
-      let t = runs.find(r => { const b = berlin(r); return b.day > pubDay || (b.day === pubDay && b.min >= 19 * 60 + 30); });
+      let t = runs.find(r => { const b = berlin(r); return b.day > pubDay || (b.day === pubDay && b.min >= 23 * 60); });
       if (!t || t < now) t = runs.find(r => r > now);  // überfällig: nächster Lauf
       if (!t) return '';
       const b = berlin(t + 10 * 60000);                 // Laufzeit und übliche Verzögerung einrechnen
@@ -213,14 +214,53 @@
     }
     const nextTxt = nextUpdate();
 
+    // ---------- Seit gestern ----------
+    const todayBox = (() => {
+      if (dPts == null) return '';
+      const down = dPts < 0, flat = Math.abs(dPts) < 0.005;
+      const w7 = at(last.t - 7 * DAY), avg7 = w7 ? (last.full - w7.full) / 7 : null;
+      // Balken der letzten 14 Tage
+      const bars = [];
+      for (let k = 13; k >= 0; k--) { const a = at(last.t - k * DAY), b = at(last.t - (k + 1) * DAY); bars.push(a && b ? a.full - b.full : null); }
+      const vs = bars.filter(v => v != null);
+      const mxP = Math.max(0, ...vs), mxN = Math.max(0, ...vs.map(v => -v)), span = Math.max(0.3, mxP + mxN);
+      const BW = 14, GAP = 5, H = 40, mid = 1 + (H - 2) * mxP / span;   // Nulllinie dort, wo Platz gebraucht wird
+      let sp = `<svg class="spark" preserveAspectRatio="none" viewBox="0 0 ${14 * (BW + GAP) - GAP} ${H}" aria-hidden="true"><line x1="0" x2="${14 * (BW + GAP)}" y1="${mid}" y2="${mid}" stroke="var(--ink3)" stroke-opacity=".35" stroke-width="1"/>`;
+      bars.forEach((v, i) => {
+        if (v == null) return;
+        const h = Math.max(1.5, Math.abs(v) / span * (H - 2)), x = i * (BW + GAP);
+        sp += `<rect x="${x}" y="${v < 0 ? mid : mid - h}" width="${BW}" height="${h}" rx="1.5" fill="${v < 0 ? 'var(--s2)' : 'var(--mild)'}" opacity="${i === 13 ? 1 : .4}"/>`;
+      });
+      sp += '</svg>';
+      // Hochrechnung bis zur nächsten Schwelle bei gleichem Tempo
+      let proj = '';
+      if (avg7 != null && Math.abs(avg7) > 0.02) {
+        const ths = avg7 < 0 ? [50, 30, 15].filter(x => x < last.full) : [30, 50, 75, 90].filter(x => x > last.full);
+        const th = avg7 < 0 ? ths[0] : ths[0];
+        if (th != null) {
+          const days = Math.ceil((last.full - th) / -avg7);
+          if (days > 0 && days <= 150) proj = `Bleibt es bei diesem Tempo: <b>${avg7 < 0 ? 'unter' : 'über'} ${th}&nbsp;% ab ${dLong(last.t + days * DAY)}</b>`;
+        }
+      }
+      const amount = net != null ? `netto ${NF0.format(Math.abs(net))} GWh ${net < 0 ? 'entnommen' : 'eingespeichert'}` : '';
+      const avgTxt = avg7 != null ? `Ø 7 Tage ${avg7 < 0 ? '−' : '+'}${NF2.format(Math.abs(avg7))} pro Tag` : '';
+      return `<section class="today ${flat ? '' : down ? 'down' : 'up'}">
+        <div class="tl">Seit gestern${last.st === 'E' ? '<span>vorläufig</span>' : ''}</div>
+        <div class="big"><span class="ar">${flat ? '→' : down ? '↓' : '↑'}</span>${NF2.format(Math.abs(dPts))}<small>Prozentpunkte ${flat ? 'unverändert' : down ? 'weniger' : 'mehr'}</small></div>
+        <div class="sp">${sp}<div class="spl"><span>Veränderung je Tag, letzte 14 Tage</span><span>zuletzt</span></div></div>
+        <div class="ts">${[amount, avgTxt].filter(Boolean).join(' · ')}</div>
+        ${proj ? `<div class="tp">${proj}</div>` : ''}
+      </section>`;
+    })();
+
     const SHARE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     let html = `<button class="share" id="share" aria-label="Seite teilen">${SHARE_ICON}</button><header class="hero">
       <h1>Gasspeicher Deutschland</h1>
       <div class="gauge">${gauge}<div class="c"><div class="v">${NF1.format(last.full)}<small>%</small></div>
         <div class="t">${NF0.format(last.twh)} von ${NF0.format(wgvNow)} TWh</div>
         <div class="zn" style="color:${bandNow.tc || bandNow.c}">${bandNow.t}</div></div></div>
-      <div class="chips">${heroChips.join('')}</div>
-      <div class="stand">Stand: Gastag ${dYear(last.t)}${last.st === 'E' ? ' (vorläufig)' : ''}${net != null ? `<br>${net < 0 ? 'Ausspeicherung' : 'Einspeicherung'} ${NF0.format(Math.abs(net))} GWh pro Tag` : ''}${nextTxt ? `<br>Nächste Werte: ${nextTxt}` : ''}</div>
+      ${todayBox}
+      <div class="stand">Stand: Gastag ${dYear(last.t)}${last.st === 'E' ? ' (vorläufig)' : ''}${nextTxt ? `<br>Nächste Werte: ${nextTxt}` : ''}</div>
       <div class="glegend">${legend}</div>
     </header>`;
 
@@ -286,7 +326,7 @@
       const d = last.full - ref;
       return `<div class="tile"><span class="l">${lbl}</span><b>${pct(ref)}</b><span class="d ${d < 0 ? 'neg' : 'pos'}">heute ${NF1.format(Math.abs(d))} Prozent&shy;punkte ${d < 0 ? 'weniger' : 'mehr'}</span></div>`;
     };
-    html += `<section class="card"><div class="hd"><h2>Im Vergleich zu früheren Jahren</h2><span>Speicherjahr ${gy}/${String(gy + 1).slice(2)}</span></div><div class="bd">
+    html += `<section class="card"><div class="hd"><h2 class="one">Vergleich mit früheren Jahren</h2></div><div class="bd">
       <div class="tiles">${tile('Vor einem Jahr', ya ? ya.full : null)}${tile('Ø ' + (gy - 10) + '–' + String(gy - 1).slice(2), meanNow)}</div>
       ${rankTxt || paceTxt ? `<p class="p" style="margin:2px 0 8px">${[rankTxt, paceTxt].filter(Boolean).join(' ')}</p>` : ''}
       <div class="readout" id="ro2"></div>
@@ -347,12 +387,19 @@
       const x = t => L + (t - cfg.x0) / (cfg.x1 - cfg.x0) * (W - L - R);
       const y = v => Tp + (1 - v / 100) * (H - Tp - B);
       let s = `<svg class="chart" viewBox="0 0 ${W} ${H}">`;
-      s += `<rect x="${L}" y="${y(50)}" width="${W - L - R}" height="${y(ZONE_RISK) - y(50)}" fill="var(--s1)" opacity=".07"/>`;
-      s += `<rect x="${L}" y="${y(ZONE_RISK)}" width="${W - L - R}" height="${y(ZONE_CRIT) - y(ZONE_RISK)}" fill="var(--s2)" opacity=".10"/>`;
-      s += `<rect x="${L}" y="${y(ZONE_CRIT)}" width="${W - L - R}" height="${y(0) - y(ZONE_CRIT)}" fill="var(--s3)" opacity=".12"/>`;
-      for (let v = 0; v <= 100; v += 20) s += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 5}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`;
-      s += `<text x="${L + 4}" y="${y(ZONE_RISK) + 11}" class="zl" style="paint-order:stroke;stroke:var(--card);stroke-width:3px">erhöhtes Risiko</text>`;
-      s += `<text x="${L + 4}" y="${y(ZONE_CRIT) + 11}" class="zl" style="fill:var(--s3t);paint-order:stroke;stroke:var(--card);stroke-width:3px">kritisch</text>`;
+      if (cfg.zoneStrip) {
+        // nur ein schmaler Farbstreifen an der Achse – sonst vermischen sich Zonen und Spanne zu Grautönen
+        [[50, 100, 'var(--accent)'], [ZONE_RISK, 50, 'var(--s1)'], [ZONE_CRIT, ZONE_RISK, 'var(--s2)'], [0, ZONE_CRIT, 'var(--s3)']].forEach(([a, b, c]) => {
+          s += `<rect x="${L - 4}" y="${y(b) + 0.5}" width="4" height="${y(a) - y(b) - 1}" fill="${c}" rx="1"/>`;
+        });
+      } else {
+        s += `<rect x="${L}" y="${y(50)}" width="${W - L - R}" height="${y(ZONE_RISK) - y(50)}" fill="var(--s1)" opacity=".07"/>`;
+        s += `<rect x="${L}" y="${y(ZONE_RISK)}" width="${W - L - R}" height="${y(ZONE_CRIT) - y(ZONE_RISK)}" fill="var(--s2)" opacity=".10"/>`;
+        s += `<rect x="${L}" y="${y(ZONE_CRIT)}" width="${W - L - R}" height="${y(0) - y(ZONE_CRIT)}" fill="var(--s3)" opacity=".12"/>`;
+      }
+      for (let v = 0; v <= 100; v += 20) s += `<line class="gl" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - (cfg.zoneStrip ? 8 : 5)}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`;
+      if (cfg.zoneLabels !== false) s += `<text x="${L + 4}" y="${y(ZONE_RISK) + 11}" class="zl" style="paint-order:stroke;stroke:var(--card);stroke-width:3px">erhöhtes Risiko</text>`;
+      if (cfg.zoneLabels !== false) s += `<text x="${L + 4}" y="${y(ZONE_CRIT) + 11}" class="zl" style="fill:var(--s3t);paint-order:stroke;stroke:var(--card);stroke-width:3px">kritisch</text>`;
       // Monatsmarken
       const d0 = new Date(cfg.x0);
       for (let m = 0; m < 14; m++) {
@@ -454,7 +501,7 @@
 
     // ---------- Saisonverlauf zeichnen ----------
     chart(document.getElementById('c2'), document.getElementById('ro2'), {
-      x0: G0, x1: G1, today: last.t, band: { lo: bandLo, hi: bandHi, label: 'Spanne' },
+      x0: G0, x1: G1, today: last.t, zoneLabels: false, zoneStrip: true, band: { lo: bandLo, hi: bandHi, label: 'Spanne' },
       defaultText: '<span style="color:var(--ink3)">Zum Ablesen auf die Grafik tippen.</span>',
       endLabel: true,
       series: [
