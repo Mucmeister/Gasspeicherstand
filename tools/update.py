@@ -57,6 +57,24 @@ def num(v):
         return None
 
 
+def write_json(name, obj):
+    tmp = os.path.join(OUT, name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp, os.path.join(OUT, name))
+
+
+def web(obj):
+    """Schlanke Fassung für die Seite: Tagesreihen ohne Datum (Lücken = null), nur der letzte Tag vollständig."""
+    rows = {r[0]: r for r in obj["rows"]}
+    first, last = dt.date.fromisoformat(min(rows)), dt.date.fromisoformat(max(rows))
+    days = [(first + dt.timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
+    return {"updated": obj["updated"], "source": obj["source"], "start": days[0],
+            "full": [rows[d][1] if d in rows else None for d in days],
+            "wgv": [round(rows[d][5], 1) if d in rows and rows[d][5] is not None else None for d in days],
+            "last": rows[days[-1]]}
+
+
 def main():
     if not KEY:
         print("GIE_API_KEY fehlt – bitte als Repository-Secret anlegen.", file=sys.stderr)
@@ -125,10 +143,8 @@ def main():
 
     os.makedirs(OUT, exist_ok=True)
     obj = {"updated": dt.datetime.utcnow().replace(microsecond=0).isoformat() + "Z", "source": "GIE AGSI+", "rows": out}
-    tmp = os.path.join(OUT, "de.json.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
-    os.replace(tmp, os.path.join(OUT, "de.json"))
+    write_json("de.json", obj)
+    write_json("web.json", web(obj))
 
 
 if __name__ == "__main__":

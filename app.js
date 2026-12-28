@@ -33,16 +33,26 @@
   }
 
   // Neue Version erkennen: index.html wird vom Browser bis zu 10 Minuten zwischengespeichert
-  const APP_VERSION = '13';
+  const APP_VERSION = '14';
   fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(v => {
     v = (v || '').trim();
     if (v && v !== APP_VERSION && !location.search.includes('v=' + v)) location.replace(location.pathname + '?v=' + v);
   }).catch(() => {});
 
+  // web.json: Füllstand und Arbeitsgasvolumen als lückenlose Tagesreihen ab „start“, dazu der letzte Tag vollständig
+  function unpack(w) {
+    const t0 = T(w.start), rows = [];
+    w.full.forEach((f, i) => { if (f != null) rows.push([iso(t0 + i * DAY), f, null, null, null, w.wgv[i], '']); });
+    if (!rows.length || rows[rows.length - 1][0] !== w.last[0]) throw new Error('web.json unvollständig');
+    rows[rows.length - 1] = w.last;
+    return { updated: w.updated, rows };
+  }
+
   async function main() {
     let de, st, kalt;
     try {
-      [de, st, kalt] = await Promise.all([getJSON('data/de.json'), getJSON('data/status.json').catch(() => null), getJSON('data/kalt.json').catch(() => null)]);
+      // web.json ist die schlanke Fassung für die Seite; de.json (vollständig) dient als Rückfallebene
+      [de, st, kalt] = await Promise.all([getJSON('data/web.json').then(unpack).catch(() => getJSON('data/de.json')), getJSON('data/status.json').catch(() => null), getJSON('data/kalt.json').catch(() => null)]);
     } catch (e) {
       $app.innerHTML = '<div class="err">Die Daten sind gerade nicht verfügbar. Bitte später noch einmal versuchen.</div>';
       return;
@@ -57,7 +67,7 @@
 
     // Saison: Winter (1. Okt. – 30. Apr.) oder Sommer (1. Apr. – 15. Nov.)
     const ld = new Date(last.t), ly = ld.getUTCFullYear(), lm = ld.getUTCMonth();
-    const winter = lm >= 9 || lm <= 3;
+    const winter = lm >= 9 || lm <= 2 || (lm === 3 && ld.getUTCDate() < 30);
     const sy = winter ? (lm >= 9 ? ly : ly - 1) : ly; // Jahr des Saisonbeginns
     const S0 = winter ? Date.UTC(sy, 9, 1) : Date.UTC(sy, 3, 1);
     const S1 = winter ? Date.UTC(sy + 1, 3, 30) : Date.UTC(sy, 10, 15);
@@ -181,43 +191,21 @@
         g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="var(--card)" stroke-width="7" stroke-linecap="round"/>`;
         g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="var(--avg)" stroke-width="4" stroke-linecap="round"/>`;
       }
-      return `<svg viewBox="0 0 240 196" aria-hidden="true">${g}</svg>`;
+      return `<svg viewBox="0 -8 240 204" aria-hidden="true">${g}</svg>`;
     })();
     const bandNow = BANDS.find(bd => last.full < bd.hi) || BANDS[BANDS.length - 1];
     const legend = BANDS.slice().reverse().map(bd => `<span class="${bd === bandNow ? 'cur' : ''}"><i style="background:${bd.c}"></i><b>${bd.lo === 0 ? 'unter ' + bd.hi : bd.hi === 100 ? 'über ' + bd.lo : bd.lo + '–' + bd.hi} %</b>${bd.t}</span>`).join('') +
       (avgDay != null ? `<span class="avg"><i></i><b>${pct(avgDay)}</b> Ø an diesem Tag ${avgSpan}</span>` : '');
 
-    // ---------- Nächste Aktualisierung abschätzen ----------
-    // Ein neuer Gastag erscheint bei GIE gegen 23 Uhr (dt. Zeit) noch am selben Tag als vorläufiger Wert; Korrekturen folgen
-    // gegen 19:30 Uhr am Folgetag. Die Action läuft um 05:10, 17:50, 18:50, 21:20 und 22:25 UTC.
-    const RUNS_UTC = [[5, 10], [17, 50], [18, 50], [21, 20], [22, 25]];
-    const berlin = t => {
-      const p = {}; new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-        .formatToParts(new Date(t)).forEach(x => { p[x.type] = x.value; });
-      return { day: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute, h: +p.hour, m: +p.minute };
-    };
-    function nextUpdate() {
-      const now = Date.now();
-      const pubDay = iso(last.t + DAY);               // der nächste Gastag erscheint am Abend dieses Tages
-      const runs = [];
-      const base = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate()) - DAY;
-      for (let d = 0; d < 6; d++) RUNS_UTC.forEach(([h, m]) => runs.push(base + d * DAY + (h * 60 + m) * 60000));
-      runs.sort((a, b) => a - b);
-      let t = runs.find(r => { const b = berlin(r); return b.day > pubDay || (b.day === pubDay && b.min >= 23 * 60); });
-      if (!t || t < now) t = runs.find(r => r > now);  // überfällig: nächster Lauf
-      if (!t) return '';
-      const b = berlin(t + 10 * 60000);                 // Laufzeit und übliche Verzögerung einrechnen
-      let mm = Math.ceil(b.m / 15) * 15, hh = b.h; if (mm === 60) { mm = 0; hh = (hh + 1) % 24; }
-      const today = berlin(now).day, tomorrow = berlin(now + DAY).day;
-      const when = b.day === today ? 'heute' : b.day === tomorrow ? 'morgen' : dLong(T(b.day));
-      return `${when} ca. ${hh}:${String(mm).padStart(2, '0')} Uhr`;
-    }
-    const nextTxt = nextUpdate();
+    // ---------- Nächste Werte ----------
+    // Ein neuer Gastag erscheint bei GIE gegen 23 Uhr; die GitHub-Zeitpläne starten oft Stunden verspätet.
+    // Deshalb bewusst ein Zeitfenster statt einer genauen Uhrzeit.
+    const nextTxt = 'meist abends zwischen 22 und 1 Uhr';
 
-    // ---------- Seit gestern ----------
+    // ---------- Veränderung am letzten Gastag ----------
     const todayBox = (() => {
       if (dPts == null) return '';
-      const down = dPts < 0, flat = Math.abs(dPts) < 0.005;
+      const down = dPts < 0, flat = Math.abs(dPts) < 0.005, prelim = last.st === 'E';
       const w7 = at(last.t - 7 * DAY), avg7 = w7 ? (last.full - w7.full) / 7 : null;
       // Balken der letzten 14 Tage
       const bars = [];
@@ -234,7 +222,8 @@
       sp += '</svg>';
       // Hochrechnung bis zur nächsten Schwelle bei gleichem Tempo
       let proj = '';
-      if (avg7 != null && Math.abs(avg7) > 0.02) {
+      // Im Winterhalbjahr keine steigende Hochrechnung: kurze Einspeicherphasen (z. B. Feiertage) setzen sich nicht fort
+      if (avg7 != null && Math.abs(avg7) > 0.02 && !(avg7 > 0 && (lm >= 9 || lm <= 2))) {
         const ths = avg7 < 0 ? [50, 30, 15].filter(x => x < last.full) : [30, 50, 75, 90].filter(x => x > last.full);
         const th = avg7 < 0 ? ths[0] : ths[0];
         if (th != null) {
@@ -244,11 +233,12 @@
       }
       const amount = net != null ? `netto ${NF0.format(Math.abs(net))} GWh ${net < 0 ? 'entnommen' : 'eingespeichert'}` : '';
       const avgTxt = avg7 != null ? `Ø 7 Tage ${avg7 < 0 ? '−' : '+'}${NF2.format(Math.abs(avg7))} pro Tag` : '';
-      return `<section class="today ${flat ? '' : down ? 'down' : 'up'}">
-        <div class="tl">Seit gestern${last.st === 'E' ? '<span>vorläufig</span>' : ''}</div>
+      return `<section class="today ${prelim ? 'prelim ' : ''}${flat ? '' : down ? 'down' : 'up'}">
+        <div class="tl">Veränderung am ${dLong(last.t)}${prelim ? '<span>vorläufig</span>' : ''}</div>
         <div class="big"><span class="ar">${flat ? '→' : down ? '↓' : '↑'}</span>${NF2.format(Math.abs(dPts))}<small>Prozentpunkte ${flat ? 'unverändert' : down ? 'weniger' : 'mehr'}</small></div>
         <div class="sp">${sp}<div class="spl"><span>Veränderung je Tag, letzte 14 Tage</span><span>zuletzt</span></div></div>
         <div class="ts">${[amount, avgTxt].filter(Boolean).join(' · ')}</div>
+        ${prelim ? '<div class="ts">Vorläufige Meldung: Der Wert wird oft noch korrigiert, dabei kann sich auch die Richtung ändern.</div>' : ''}
         ${proj ? `<div class="tp">${proj}</div>` : ''}
       </section>`;
     })();
@@ -333,15 +323,19 @@
       <div id="c2"></div>
       <div class="legend">
         <span><i style="border-color:var(--accent)"></i>${gy}/${String(gy + 1).slice(2)}</span>
-        <span><i style="border-color:var(--ink3)"></i>Vorjahr</span>
+        <span><i style="border-color:var(--prev)"></i>Vorjahr</span>
         <span><i class="d" style="border-color:var(--ink2)"></i>Mittel ${span}</span>
         <span><i class="b"></i>Spanne ${span}</span>
       </div>
     </div></section>`;
 
     // ---------- Szenarien ----------
-    html += `<section class="card"><div class="hd"><h2>${winter ? 'Wie weit reicht das Gas?' : 'Wie voll wird es bis November?'}</h2><span>${seasonName}</span></div><div class="bd">
+    // Einschätzung der Bundesnetzagentur (von Hand gepflegt); nach 30 Tagen ausgeblendet, damit nichts Veraltetes stehen bleibt
+    const lage = st && st.lage;
+    const lageTxt = lage && Date.now() - T(lage.datum) < 30 * DAY ? ` ${esc(lage.text)} (<a href="${esc(lage.quelle)}" rel="noopener">Bundesnetzagentur, ${dLong(T(lage.datum))}</a>)` : '';
+    html += `<section class="card"><div class="hd"><h2 class="one">${winter ? 'Wie weit reicht das Gas?' : 'Wie voll bis November?'}</h2><span>${seasonName}</span></div><div class="bd">
       <p class="p" style="margin-bottom:8px">${winter ? 'Gestrichelt: So ginge es ab heute weiter, wenn der Rest des Winters so verläuft wie in einem früheren Jahr.' : 'Gestrichelt: So ginge es ab heute weiter, wenn so viel eingespeichert wird wie in einem früheren Jahr.'}</p>
+      <div class="note"><b>Rechenbeispiele, keine Prognose.</b> ${winter ? 'Zusätzliche Importe, Einsparungen und Preise sind nicht berücksichtigt.' : 'Preise und Marktlage sind nicht berücksichtigt.'}${lageTxt}</div>
       <div class="readout" id="ro1"></div>
       <div id="c1"></div>
       <div class="legend" id="lg1"></div>
@@ -482,8 +476,8 @@
           const parts = [];
           if (f && feb1 > last.t && !(r.empty && r.empty < feb1)) parts.push(`am 1. Februar noch ${p0(f[1])}`);
           if (r.empty) parts.push(`<span class="bad">rechnerisch leer ab ${dLong(r.empty)}</span>`);
-          else if (r.crit) parts.push(`<span class="bad">kritisch (unter 15&nbsp;%) ab ${dLong(r.crit)}</span>`, `Tiefststand ${p0(r.min.v)}`);
-          else parts.push(`Tiefststand ${p0(r.min.v)} um den ${dLong(r.min.t)}`, r.risk ? `<span class="warnc">unter 30&nbsp;% ab ${dLong(r.risk)}</span>` : 'bleibt über 30&nbsp;%');
+          else if (r.crit) parts.push(`<span class="bad">${last.full < ZONE_CRIT ? 'bereits kritisch (unter 15&nbsp;%)' : `kritisch (unter 15&nbsp;%) ab ${dLong(r.crit)}`}</span>`, `Tiefststand ${p0(r.min.v)}`);
+          else parts.push(`Tiefststand ${p0(r.min.v)} um den ${dLong(r.min.t)}`, last.full < ZONE_RISK ? '<span class="warnc">bereits unter 30&nbsp;%</span>' : r.risk ? `<span class="warnc">unter 30&nbsp;% ab ${dLong(r.risk)}</span>` : 'bleibt über 30&nbsp;%');
           txt = parts.join(', ');
         } else txt = `am 1. November ${p0(f ? f[1] : r.end)}`;
         return `<div class="scr"><span class="dot" style="background:${colorOf.get(r.name)}"></span><div><b>${r.normal ? 'Durchschnittlicher Winter' : 'Wie ' + r.name}</b>${r.tag ? ` <span class="tg">${r.model ? (r.normal ? 'Temperaturmodell, Ø 1991–2020' : 'Temperaturmodell') : r.tag + ' seit ' + oldestReal}</span>` : ''}<br>${txt.replace(/^((?:<[^>]+>)?)(\S)/, (m, a, b) => a + b.toUpperCase())}.</div></div>`;
@@ -506,7 +500,7 @@
       endLabel: true,
       series: [
         { label: 'Mittel', color: 'var(--ink2)', w: 1.5, dash: true, pts: meanPts, op: .8 },
-        { label: 'Vorjahr', color: 'var(--ink3)', w: 2, pts: prevYearPts },
+        { label: 'Vorjahr', color: 'var(--prev)', w: 2, pts: prevYearPts },
         { label: String(gy) + '/' + String(gy + 1).slice(2), color: 'var(--accent)', w: 3, pts: rows.filter(r => r.t >= G0).map(r => [r.t, r.full]), main: true }
       ]
     });
