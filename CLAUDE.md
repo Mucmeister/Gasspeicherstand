@@ -11,7 +11,7 @@ Webseite/Web-App zum Füllstand der deutschen Gasspeicher. Gebaut von Claude fü
 - GIE-API-Schlüssel nur als Repository-Secret `GIE_API_KEY` (nie in Code oder Chat; Christian trägt ihn selbst ein). agsi.gie.eu ist aus der Sandbox nicht erreichbar – Datenabfragen werden über die Action getestet (Push auf `tools/update.py` löst sie aus).
 
 ## Aufbau
-- `index.html`, `style.css`, `app.js` – statische Seite, kein Build, keine externen Abhängigkeiten (CSP nur `'self'`), Vanilla-JS, Diagramme als selbst gezeichnetes SVG.
+- `index.html`, `style.css`, `app.js` – statische Seite, kein Build, keine externen Abhängigkeiten (CSP nur `'self'`), Vanilla-JS, Diagramme als selbst gezeichnetes SVG. Für Suchmaschinen ausgeblendet (`noindex` in `index.html`), weil Christian die Seite nur an Freunde schickt; kein `robots.txt`, das würde das `noindex` unwirksam machen.
 - `manifest.json`, `apple-touch-icon.png`, `icon-192/512.png` – Home-Bildschirm-App „Gasspeicher“ (Name ≤ 12 Zeichen, sonst abgeschnitten). og:-Tags für die WhatsApp-Vorschau.
 - `data/de.json` – `{updated, source, rows:[[Gastag, Füllstand %, Inhalt TWh, Einspeicherung GWh/d, Ausspeicherung GWh/d, Arbeitsgasvolumen TWh, Status E/C]]}`, ab 2011-01-01 (vollständige Meldung erst ab ~2013).
 - `data/web.json` – schlanke Fassung von `de.json` für die Seite (Reihen ohne Datum ab `start`, letzter Tag vollständig), wird von `tools/update.py` mitgeschrieben; `de.json` ist die Rückfallebene.
@@ -22,7 +22,7 @@ Webseite/Web-App zum Füllstand der deutschen Gasspeicher. Gebaut von Claude fü
 - `.github/workflows/update.yml` – Cron 05:10, 17:50, 18:50, 19:37, 20:33, 21:20, 22:25, 23:41 UTC; GitHub startet Zeitpläne oft Stunden verspätet, daher mehrere Läufe und auf der Seite nur ein Zeitfenster. Ein neuer Gastag erscheint bei GIE gegen 23 Uhr deutscher Zeit noch am selben Tag als vorläufiger Wert (E); um ~19:30 am Folgetag kommen Korrekturen (bis zu ±0,3 Prozentpunkte). Außerdem bei Push auf Tools/Workflow und manuell. `kaeltewinter.py` nur in den Abendläufen. Speichern mit bis zu 5 Push-Versuchen.
 
 ## Bei jeder Änderung an Seite/Stil
-1. `APP_VERSION` in `app.js`, `version.txt` und die `?v=`-Parameter in `index.html` gemeinsam hochzählen (Stand: 14). Die Seite vergleicht `version.txt` und lädt sich bei neuer Version selbst neu (GitHub Pages cacht 10 min).
+1. `APP_VERSION` in `app.js`, `version.txt` und die `?v=`-Parameter in `index.html` gemeinsam hochzählen (Stand: 15). Die Seite vergleicht `version.txt` und lädt sich bei neuer Version selbst neu (GitHub Pages cacht 10 min).
 2. Lokal rendern und ansehen (Playwright/Chromium, `python3 -m http.server` in einer Kopie): hell und dunkel, 390 px und 360 px Breite, keine Konsolenfehler.
 3. Pushen, nach ~1 min prüfen, dass `version.txt` live die neue Nummer hat.
 
